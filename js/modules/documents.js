@@ -1,0 +1,171 @@
+/**
+ * מסמכים וקבצים — כל פרויקט הוא תיקייה דיגיטלית.
+ *  - כל העלאה היא גרסה חדשה. גרסאות קודמות לא נמחקות ולא נדרסות.
+ *  - לכל גרסה: שם קובץ, תאריך, מי העלה, הערות, מאושרת?, נשלחה לספק?
+ *  - עד לחיבור Firebase Storage הקבצים נשמרים בדפדפן (IndexedDB).
+ */
+import { h, icon, fmtDateTime } from '../ui/dom.js';
+import { toast, modal, setContent, confirmDialog } from '../ui/components.js';
+import { makeEntity, section, side, refLink, REF_LABEL } from '../ui/entity.js';
+import { DOC_TYPES } from '../data/schema.js';
+
+const typeLabel = (k) => DOC_TYPES.find((t) => t.key === k)?.label || '—';
+const sizeLabel = (b) => (b > 1048576 ? `${(b / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(b / 1024))}KB`);
+const guessType = (name = '', mime = '') => {
+  const n = name.toLowerCase();
+  if (/\.(ai|cdr|eps|psd|svg)$/.test(n)) return 'graphic';
+  if (mime.startsWith('image/')) return 'photo';
+  if (mime.startsWith('video/')) return 'video';
+  return 'other';
+};
+
+/** מודאל העלאה: מסמך חדש (כולל גרסה 1) או גרסה חדשה למסמך קיים */
+export function uploadDialog(store, { projectId = null, document: doc = null, projects = [], preset = {}, onDone }) {
+  const file = h('input', { type: 'file', id: 'up-file', required: true, 'aria-label': 'בחירת קובץ' });
+  const title = h('input', { type: 'text', id: 'up-title', value: doc?.title || '', placeholder: 'שם המסמך' });
+  const type = h('select', { id: 'up-type' }, DOC_TYPES.map((t) => h('option', { value: t.key, selected: (doc?.type || preset.type) === t.key || null }, t.label)));
+  const proj = h('select', { id: 'up-project' }, h('option', { value: '' }, '— בחירת פרויקט —'),
+    projects.map((p) => h('option', { value: p.id, selected: p.id === projectId || null }, REF_LABEL.projects(p))));
+  const label = h('input', { type: 'text', id: 'up-label', placeholder: 'למשל: תיקון צבע, שינוי מידות, אישור לקוח' });
+  const notes = h('textarea', { id: 'up-notes', rows: 2 });
+  const errorsEl = h('div', { class: 'form-errors', role: 'alert' });
+  file.addEventListener('change', () => {
+    const f = file.files?.[0];
+    if (f && !title.value) title.value = f.name.replace(/\.[^.]+$/, '');
+    if (f && !doc) type.value = guessType(f.name, f.type);
+  });
+  const field = (lbl, el, full) => h('label', { class: `field ${full ? 'field-full' : ''}` }, h('span', { class: 'field-label' }, lbl), el);
+  const body = h('form', { class: 'form' }, h('div', { class: 'form-grid' },
+    field('קובץ (אפשר גם לצלם מהטלפון)', file, true),
+    doc ? null : field('שם המסמך', title, true),
+    doc ? null : field('סוג', type),
+    doc || projectId ? null : field('פרויקט', proj),
+    field('תיאור הגרסה', label, true),
+    field('הערות', notes, true)), errorsEl);
+  let busy = false;
+  modal({
+    title: doc ? `גרסה חדשה · ${doc.title}` : 'העלאת מסמך',
+    body,
+    actions: [{ label: 'ביטול', onClick: (c) => c() }, { label: 'העלאה', primary: true, onClick: async (close) => {
+      if (busy) return;
+      const f = file.files?.[0];
+      const pid = doc?.projectId || projectId || proj.value;
+      const errs = [];
+      if (!f) errs.push('יש לבחור קובץ');
+      if (!doc && !title.value.trim()) errs.push('יש להזין שם מסמך');
+      if (!pid) errs.push('יש לבחור פרויקט');
+      setContent(errorsEl, errs.map((e) => h('div', {}, e)));
+      if (errs.length) return;
+      busy = true;
+      try {
+        const meta = await store.saveFile(f);
+        let d = doc;
+        if (!d) d = await store.create('documents', { projectId: pid, title: title.value.trim(), type: type.value, productId: preset.productId || null, supplierId: preset.supplierId || null });
+        const versions = (await store.list('document_versions')).filter((v) => v.documentId === d.id);
+        const versionNo = versions.reduce((m, v) => Math.max(m, v.versionNo), 0) + 1;
+        await store.create('document_versions', { documentId: d.id, projectId: pid, versionNo, label: label.value.trim(), notes: notes.value.trim(), ...meta, approved: false, sentToSupplier: false });
+        await store.update('documents', d.id, { currentVersionNo: versionNo, currentFileName: meta.fileName, lastUploadAt: new Date().toISOString() });
+        toast(`הועלתה גרסה ${versionNo}`);
+        close();
+        onDone?.(d);
+      } catch (e) {
+        setContent(errorsEl, h('div', {}, e.name === 'QuotaExceededError' ? 'אין מספיק מקום בדפדפן. כדאי לחבר את Firebase Storage.' : e.message));
+      } finally { busy = false; }
+    } }],
+  });
+}
+
+/** פתיחה / הורדה של קובץ מהאחסון */
+export async function openFile(store, v, download = false) {
+  const blob = await store.getFile(v.fileId);
+  if (!blob) { toast('הקובץ לא נמצא באחסון של המכשיר הזה', 'danger'); return; }
+  const url = URL.createObjectURL(blob);
+  const a = h('a', { href: url, target: '_blank', rel: 'noopener', download: download ? v.fileName : null });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+export const documents = makeEntity({
+  collection: 'documents',
+  route: 'documents',
+  title: 'מסמכים',
+  singular: 'מסמך',
+  newLabel: 'מסמך חדש',
+  createLabel: 'יצירה',
+  searchPlaceholder: 'שם מסמך, שם קובץ…',
+  mainLabel: (r) => r.title,
+  mainSub: (r, refs) => [typeLabel(r.type), refs.projects?.get(r.projectId)?.name].filter(Boolean).join(' · '),
+  cardSub: (r, refs) => h('span', {}, ` · ${typeLabel(r.type)} · `, refLink(refs, 'projects', r.projectId), ' '),
+  defaults: () => ({ type: 'other' }),
+  views: [
+    { key: 'all', label: 'הכול', test: () => true },
+    ...[['graphic', 'גרפיקה'], ['spec', 'מפרטים'], ['photo', 'תמונות'], ['shipping', 'שילוח'], ['invoice', 'חשבוניות']].map(([k, l]) => ({ key: k, label: l, test: (d) => d.type === k })),
+  ],
+  defaultView: 'all',
+  columns: [
+    { label: 'גרסה', value: (r) => (r.currentVersionNo ? `גרסה ${r.currentVersionNo}` : h('span', { class: 'badge badge-warn' }, 'אין קובץ')) },
+    { label: 'קובץ', value: (r) => r.currentFileName || '—', mobile: false, dir: 'ltr' },
+  ],
+  fields: [
+    { name: 'title', label: 'שם המסמך', required: true, full: true },
+    { name: 'type', label: 'סוג', type: 'select', options: DOC_TYPES },
+    { name: 'projectId', label: 'פרויקט', type: 'ref', ref: 'projects', required: true },
+    { name: 'productId', label: 'מוצר', type: 'ref', ref: 'products' },
+    { name: 'supplierId', label: 'ספק', type: 'ref', ref: 'suppliers' },
+    { name: 'notes', label: 'הערות', type: 'textarea', full: true },
+  ],
+  extraLabels: { currentVersionNo: 'גרסה נוכחית', currentFileName: 'קובץ', lastUploadAt: 'העלאה אחרונה', lastFlagChange: 'סימון גרסה (מאושרת / נשלחה לספק)' },
+  cardActions: (r, ctx, rerender) => [h('button', { class: 'btn btn-primary', type: 'button', onclick: () => uploadDialog(ctx.store, { document: r, onDone: rerender }) }, icon('plus', 18), 'גרסה חדשה')],
+  cardSections: async (r, ctx, refs, rerender) => {
+    const { store } = ctx;
+    const versions = (await store.list('document_versions')).filter((v) => v.documentId === r.id).sort((a, b) => b.versionNo - a.versionNo);
+    const latest = versions[0];
+    let preview = null;
+    if (latest && latest.mime?.startsWith('image/')) {
+      const blob = await store.getFile(latest.fileId);
+      if (blob) {
+        const url = URL.createObjectURL(blob);
+        preview = h('img', { class: 'doc-preview', src: url, alt: `תצוגה של ${latest.fileName}`, onload: () => setTimeout(() => URL.revokeObjectURL(url), 30000) });
+      }
+    }
+    const flag = (v, key, label, onLabel) => h('button', { class: `chip ${v[key] ? 'on' : ''}`, type: 'button', disabled: r.archivedAt ? true : null, onclick: async () => {
+      const turningOn = !v[key];
+      if (!turningOn && !(await confirmDialog({ title: 'ביטול סימון', text: `לבטל את הסימון "${onLabel}" בגרסה ${v.versionNo}? הפעולה תירשם בציר הזמן.`, confirmLabel: 'ביטול סימון' }))) return;
+      await store.update('document_versions', v.id, { [key]: turningOn, [`${key}At`]: turningOn ? new Date().toISOString() : null });
+      await store.update('documents', r.id, { lastFlagChange: `${v.versionNo}:${key}:${turningOn}` });
+      toast(turningOn ? `סומן: ${onLabel}` : 'הסימון בוטל');
+      rerender();
+    } }, v[key] ? `✓ ${onLabel}` : label);
+
+    const list = versions.length ? h('ol', { class: 'versions' }, versions.map((v, i) => h('li', {},
+      h('div', { class: 'ver-head' },
+        h('strong', {}, `גרסה ${v.versionNo}`), v.label ? ` · ${v.label}` : '', i === 0 ? h('span', { class: 'badge badge-info' }, 'נוכחית') : null,
+        v.approved ? h('span', { class: 'badge badge-success' }, 'מאושרת') : null),
+      h('div', { class: 'muted small', dir: 'auto' }, `${v.fileName} · ${sizeLabel(v.size)} · ${fmtDateTime(v.createdAt)} · הועלה ע"י ${v.createdBy === 'owner' ? 'אני' : v.createdBy}`),
+      v.notes ? h('p', { class: 'small' }, v.notes) : null,
+      h('div', { class: 'ver-actions' },
+        h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => openFile(store, v) }, 'פתיחה'),
+        h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => openFile(store, v, true) }, 'הורדה'),
+        flag(v, 'approved', 'סימון כמאושרת', 'מאושרת'),
+        flag(v, 'sentToSupplier', 'נשלחה לספק?', 'נשלחה לספק'))))) : h('p', { class: 'muted' }, 'עדיין לא הועלה קובץ.');
+
+    return [
+      preview ? side(section('תצוגה מקדימה', preview)) : null,
+      section(`גרסאות (${versions.length})`, h('div', {}, list,
+        h('p', { class: 'muted small' }, 'גרסאות קודמות לא נמחקות. "נשלחה לספק" הוא סימון ידני — המערכת לא שולחת קבצים.'))),
+    ].filter(Boolean);
+  },
+});
+
+/** חלק "מסמכים" בכרטיס פרויקט */
+export async function projectDocumentsSection(store, project, rerender) {
+  const docs = (await store.list('documents')).filter((d) => d.projectId === project.id).sort((a, b) => ((a.lastUploadAt || a.createdAt) < (b.lastUploadAt || b.createdAt) ? 1 : -1));
+  const versions = await store.list('document_versions');
+  const approvedDocs = new Set(versions.filter((v) => v.approved).map((v) => v.documentId));
+  const upload = project.archivedAt ? null : h('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => uploadDialog(store, { projectId: project.id, onDone: rerender }) }, icon('plus', 16), 'העלאת קובץ');
+  return section(`מסמכים (${docs.length})`, docs.length ? h('ul', { class: 'mini-list' }, docs.map((d) => h('li', {}, h('a', { href: `#/documents/${d.id}` },
+    h('span', { class: 'mini-main' }, d.title, h('small', { class: 'muted' }, ` · ${typeLabel(d.type)}${d.currentVersionNo ? ` · גרסה ${d.currentVersionNo}` : ''}`)),
+    approvedDocs.has(d.id) ? h('span', { class: 'badge badge-success' }, 'יש גרסה מאושרת') : null)))) : h('p', { class: 'muted' }, 'אין מסמכים.'),
+  { actions: upload ? [upload] : [], id: 'p-docs' });
+}
+

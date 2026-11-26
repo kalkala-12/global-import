@@ -1,0 +1,26 @@
+rules_version = '2';
+// כללי אבטחה למערכת ניהול הייבוא.
+// גישה רק למשתמש מחובר שקיים במסמך users/{uid} עם תפקיד מורשה.
+// אין מחיקה (delete) לאף אחד — המערכת משתמשת בארכיון.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function member() { return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)); }
+    function role() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role; }
+    function canWrite() { return member() && role() in ['owner', 'staff']; }
+
+    // רשימת המשתמשים — רק הבעלים מנהל אותה (ונוצרת ידנית בפעם הראשונה דרך Firebase Console)
+    match /users/{uid} {
+      allow read: if member();
+      allow create, update: if member() && role() == 'owner';
+      allow delete: if false;
+    }
+
+    // כל שאר האוספים
+    match /{collection}/{id} {
+      allow read: if member();
+      allow create, update: if canWrite() && collection != 'users';
+      allow delete: if false;
+    }
+  }
+}

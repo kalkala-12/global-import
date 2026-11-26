@@ -1,0 +1,12 @@
+{
+  "name": "import-business-system",
+  "version": "1.0.0",
+  "private": true,
+  "description": "מערכת ניהול עסק ייבוא ותיווך מול ספקים בסין",
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "start": "python3 -m http.server 8080"
+  },
+  "engines": { "node": ">=20" }
+}

@@ -1,0 +1,15 @@
+rules_version = '2';
+// קבצים: רק משתמשים מורשים (אותה רשימת users ב-Firestore). אין מחיקה ואין דריסה של קובץ קיים.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function member() {
+      return request.auth != null &&
+        firestore.exists(/databases/(default)/documents/users/$(request.auth.uid));
+    }
+    match /files/{fileId} {
+      allow read: if member();
+      allow create: if member() && request.resource.size < 25 * 1024 * 1024;
+      allow update, delete: if false;
+    }
+  }
+}
