@@ -42,3 +42,19 @@ test('לקוח קיים: ממלא רק שדות ריקים, ובלי פרויק�
 test('לקוח חדש בלי שם — שגיאה', async () => {
   await assert.rejects(() => saveIntake(fresh(), { customer: { phone: '054-1234567' } }), /חסר שם/);
 });
+
+import { saveSupplierIntake } from '../js/data/wa-intake.js';
+
+test('ספק חדש: שיוך לפרויקט, סיכום ביומן, משימה וקבצים', async () => {
+  const store = fresh();
+  const c = await store.create('customers', { name: 'משה' });
+  const p = await store.create('projects', { name: 'משאפים', customerId: c.id });
+  const r = await saveSupplierIntake(store, { supplier: { nameEn: 'Lin Factory', wechat: 'lin88' }, contactName: 'Lin', projectId: p.id,
+    summaryText: 'דוגמה: 128 USD', tasks: [{ title: 'לבדוק משלוח' }], files: [file('pl.jpg')] });
+  assert.equal(r.created, true); assert.equal(r.linked, true); assert.equal(r.docs, 1); assert.equal(r.tasks, 1);
+  const comm = await store.get('communications', r.comm.id);
+  assert.equal(comm.supplierId, r.supplier.id); assert.equal(comm.projectId, p.id); assert.equal(comm.customerId, c.id); assert.equal(comm.content, 'דוגמה: 128 USD');
+  const again = await saveSupplierIntake(store, { supplierId: r.supplier.id, supplier: { nameEn: 'X', email: 'lin@x.cn' }, projectId: p.id });
+  assert.equal(again.linked, false, 'לא משייך פעמיים'); assert.deepEqual(again.filled, ['email']); assert.equal(again.comm, null);
+  assert.equal((await store.list('project_suppliers')).length, 1);
+});

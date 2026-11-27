@@ -85,3 +85,17 @@ test('mergeCustomer ו-findExistingCustomer', () => {
   assert.equal(findExistingCustomer(list, { name: 'דני כהן' }).id, 2);
   assert.equal(findExistingCustomer(list, { name: 'חדש' }), null);
 });
+
+import { guessParty, dealLines, findExistingSupplier } from '../js/core/wa-extract.js';
+
+test('ספק: ניחוש, הוראות, קריאת תשובה ושורות תנאים', () => {
+  const raw = ['[17/11/2026, 07:50:00] Lin 琳: The cost for the paper box sample is 128 USD.', '[17/11/2026, 07:51:00] Lin 琳: Unit price 0.1 USD', '[17/11/2026, 07:52:00] Lin 琳: 15 days', '[17/11/2026, 07:56:00] מוטי: Thank you'].join('\n');
+  const parsed = parseChat(raw);
+  assert.equal(guessParty(parsed, { myName: 'מוטי' }), 'supplier');
+  assert.equal(guessParty(parseChat(CHAT), { myName: 'מוטי' }), 'customer');
+  assert.match(buildClaudePrompt('x', { party: 'supplier' }), /"deal"/);
+  const r = parseClaudeAnswer('{"supplier":{"nameEn":"Lin Packaging","wechat":"lin88"},"deal":{"product":"קופסאות","samplePrice":"128","sampleLeadDays":7,"unitPrice":"0.1","quantity":"20,000","productionLeadDays":15,"currency":"usd","shipping":"לא כולל"},"tasks":[],"summary":"ס"}');
+  assert.equal(r.supplier.nameEn, 'Lin Packaging'); assert.equal(r.deal.quantity, 20000); assert.equal(r.deal.currency, 'USD');
+  assert.deepEqual(dealLines(r.deal), ['מוצר: קופסאות', 'דוגמה: 128 USD · 7 ימים', 'מחיר ליחידה: 0.1 USD לכמות 20,000 · ייצור 15 ימים', 'משלוח: לא כולל']);
+  assert.equal(findExistingSupplier([{ id: 1, nameEn: 'lin packaging' }, { id: 2, wechat: 'LIN88' }], { nameEn: 'Lin Packaging', wechat: 'lin88' }).id, 2);
+});

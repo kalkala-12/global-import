@@ -73,3 +73,59 @@ export async function saveIntake(store, { customerId = null, customer = {}, proj
   }
   return report;
 }
+
+const SUPPLIER_FIELDS = ['nameEn', 'nameZh', 'phone', 'whatsapp', 'wechat', 'email', 'city', 'address', 'website', 'alibabaUrl'];
+
+/**
+ * שיחה עם ספק: ספק (חדש או השלמת שדות ריקים), שיוך לפרויקט, סיכום התנאים ביומן התקשורת,
+ * משימות, וקבצים כמסמכים בפרויקט. השיחה עצמה לא נשמרת.
+ */
+export async function saveSupplierIntake(store, { supplierId = null, supplier = {}, contactName = '', projectId = null, summaryText = '', tasks = [], files = [], onProgress = () => {} }) {
+  const report = { supplier: null, created: false, filled: [], linked: false, comm: null, tasks: 0, docs: 0, skippedFiles: [] };
+  const fields = pick(supplier, SUPPLIER_FIELDS);
+  if (supplierId) {
+    const cur = await store.get('suppliers', supplierId);
+    const patch = {};
+    for (const [k, v] of Object.entries(fields)) if (!cur[k]) { patch[k] = v; report.filled.push(k); }
+    report.supplier = Object.keys(patch).length ? await store.update('suppliers', supplierId, patch) : cur;
+  } else {
+    if (!fields.nameEn) throw new Error('חסר שם לספק');
+    report.supplier = await store.create('suppliers', { status: 'prospect', kind: 'manufacturer', currency: 'USD', ...fields });
+    report.created = true;
+  }
+  const sid = report.supplier.id;
+  const project = projectId ? await store.get('projects', projectId) : null;
+
+  if (project) {
+    const links = await store.listWhere('project_suppliers', 'projectId', project.id);
+    if (!links.some((l) => l.supplierId === sid)) { await store.create('project_suppliers', { projectId: project.id, supplierId: sid, role: '' }); report.linked = true; }
+  }
+  if (summaryText.trim()) {
+    const now = new Date(); now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+    report.comm = await store.create('communications', {
+      at: now.toISOString().slice(0, 16), channel: 'whatsapp', direction: 'in', partyType: 'supplier',
+      supplierId: sid, projectId: project?.id || null, customerId: project?.customerId || null,
+      contactName, content: summaryText.trim(), notes: 'סיכום מתוך קליטה מ-WhatsApp',
+    });
+  }
+  for (const t of tasks) {
+    if (!t.title) continue;
+    await store.create('tasks', { status: 'new', priority: 'normal', title: t.title, dueAt: t.dueAt || localToday(), supplierId: sid, projectId: project?.id || null, customerId: project?.customerId || null });
+    report.tasks++;
+  }
+  if (files.length && !project) report.skippedFiles = files.map((f) => f.name);
+  else {
+    let n = 0;
+    for (const f of files) {
+      n++;
+      if (f.size > MAX_FILE) { report.skippedFiles.push(f.name); continue; }
+      onProgress(`שומר קבצים ${n}/${files.length}…`);
+      const blob = await f.load();
+      const file = blob.name ? blob : new File([blob], f.name, { type: blob.type || mimeOf(f.name) });
+      const meta = await store.saveFile(file);
+      await createDocumentWithVersion(store, { projectId: project.id, title: f.title || f.name, supplierId: sid, source: 'whatsapp' }, meta, { label: 'מ-WhatsApp', notes: f.caption || '' });
+      report.docs++;
+    }
+  }
+  return report;
+}

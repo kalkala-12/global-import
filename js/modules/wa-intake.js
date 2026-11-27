@@ -10,10 +10,11 @@ import { h, icon } from '../ui/dom.js';
 import { toast, setContent, pageHeader, formFields, readForm } from '../ui/components.js';
 import { section } from '../ui/entity.js';
 import { parseChat, looksLikeChat, guessMe, fileKind } from '../core/whatsapp.js';
-import { extractBasics, chatForAi, buildClaudePrompt, parseClaudeAnswer, mergeCustomer, findExistingCustomer } from '../core/wa-extract.js';
+import { extractBasics, chatForAi, buildClaudePrompt, parseClaudeAnswer, mergeCustomer, findExistingCustomer, guessParty, dealLines, findExistingSupplier } from '../core/wa-extract.js';
+import { REF_LABEL } from '../ui/entity.js';
 import { localToday } from '../core/rules.js';
 import { sourceFromFiles } from '../data/whatsapp-import.js';
-import { saveIntake } from '../data/wa-intake.js';
+import { saveIntake, saveSupplierIntake } from '../data/wa-intake.js';
 import { getShare, removeShare } from '../data/share-inbox.js';
 
 const ME_KEY = 'wa.myName';
@@ -37,6 +38,19 @@ const CUSTOMER_FIELDS = [
   { name: 'city', label: 'עיר' },
   { name: 'address', label: 'כתובת' },
 ];
+const SUPPLIER_FIELDS = [
+  { name: 's_nameEn', label: 'שם החברה (אנגלית)', required: true, dir: 'ltr' },
+  { name: 's_nameZh', label: 'שם החברה (סינית)', dir: 'ltr' },
+  { name: 's_contactName', label: 'איש קשר' },
+  { name: 's_phone', label: 'טלפון', type: 'tel', dir: 'ltr' },
+  { name: 's_wechat', label: 'WeChat', dir: 'ltr' },
+  { name: 's_email', label: 'דוא"ל', type: 'email', dir: 'ltr' },
+  { name: 's_city', label: 'עיר' },
+  { name: 's_alibabaUrl', label: 'קישור ל-Alibaba', dir: 'ltr' },
+];
+const sPrefix = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [`s_${k}`, v]));
+const sUnprefix = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k.replace(/^s_/, ''), v]));
+
 const PROJECT_FIELDS = [
   { name: 'p_name', label: 'שם הפרויקט', required: true },
   { name: 'p_productType', label: 'סוג המוצר' },
@@ -117,7 +131,8 @@ async function renderResult(ctx, stage, source) {
   const names = parsed.participants.map((p) => p.name);
   const stored = recall(ME_KEY);
   let myName = guessMe(parsed.participants, title) || (names.includes(stored) ? stored : null);
-  const customers = await store.list('customers');
+  const [customers, suppliers, projects] = await Promise.all([store.list('customers'), store.list('suppliers'), store.list('projects')]);
+  let party = guessParty(parsed, { myName, title });
 
   const state = { ai: null };
   const errorsEl = h('div', { class: 'form-errors', role: 'alert' });
@@ -130,6 +145,14 @@ async function renderResult(ctx, stage, source) {
   const customerForm = h('form', { class: 'form', onsubmit: (e) => e.preventDefault() });
   const matchSel = h('select', { id: 'wa-match' });
   const matchHint = h('span', { class: 'field-hint' });
+
+  // ספק
+  const supplierForm = h('form', { class: 'form', onsubmit: (e) => e.preventDefault() });
+  const supMatchSel = h('select', { id: 'wa-sup-match' });
+  const supHint = h('span', { class: 'field-hint' });
+  const projSel = h('select', { id: 'wa-sup-project' }, h('option', { value: '' }, '— ללא פרויקט —'),
+    projects.slice().sort((a, b) => ((a.number || '') < (b.number || '') ? 1 : -1)).map((r) => h('option', { value: r.id }, REF_LABEL.projects(r))));
+  const dealBox = h('textarea', { id: 'wa-deal', rows: 6, dir: 'auto', placeholder: 'מחירים, זמני ייצור, משלוח, מה פתוח. מתמלא מהתשובה של Claude.' });
 
   // קבצים
   const filesBox = h('div', {});
@@ -158,6 +181,17 @@ async function renderResult(ctx, stage, source) {
       extra.length ? h('p', { class: 'muted small', dir: 'auto' }, extra.join(' · ')) : null);
   };
 
+  const renderSupplier = (values) => {
+    const match = findExistingSupplier(suppliers, values);
+    setContent(supMatchSel, h('option', { value: '' }, 'ספק חדש'),
+      suppliers.slice().sort((a, b) => ((REF_LABEL.suppliers(a) || '') < (REF_LABEL.suppliers(b) || '') ? -1 : 1))
+        .map((x) => h('option', { value: x.id, selected: x.id === match?.id || null }, REF_LABEL.suppliers(x))));
+    const sync = () => setContent(supHint, supMatchSel.value ? 'הספק הקיים יעודכן: יתמלאו רק שדות שריקים אצלו.' : 'ייווצר ספק חדש בסטטוס "ספק פוטנציאלי".');
+    supMatchSel.onchange = sync; sync();
+    setContent(supplierForm, formFields(SUPPLIER_FIELDS, sPrefix(values)));
+  };
+  const supplierBasics = () => ({ nameEn: '', contactName: basics.customer.name, phone: basics.customer.phone, email: basics.customer.email });
+
   const fileChecks = new Map();
   const renderFiles = (relevant = null) => {
     fileChecks.clear();
@@ -178,7 +212,7 @@ async function renderResult(ctx, stage, source) {
       if (kind === 'image') src.load().then((b) => { thumb.src = blobUrl(b); }).catch(() => {});
       return h('label', { class: 'wi-tile' }, cb, thumb, h('small', { dir: 'auto' }, f.caption || prettyName(name)));
     });
-    setContent(filesBox, h('p', { class: 'muted small' }, 'הקבצים המסומנים יישמרו במסמכי הפרויקט.'), h('div', { class: 'wi-tiles' }, tiles));
+    setContent(filesBox, h('p', { class: 'muted small' }, party === 'supplier' ? 'הקבצים המסומנים יישמרו במסמכי הפרויקט שנבחר למעלה.' : 'הקבצים המסומנים יישמרו במסמכי הפרויקט.'), h('div', { class: 'wi-tiles' }, tiles));
   };
 
   const row = (list, item, withDate) => {
@@ -200,6 +234,7 @@ async function renderResult(ctx, stage, source) {
   const refreshBasics = () => {
     basics = basicsNow();
     renderCustomer(mergeCustomer(basics.customer, state.ai?.customer));
+    renderSupplier(mergeCustomer(supplierBasics(), state.ai?.supplier));
     renderFiles(state.ai?.relevantFiles?.length ? state.ai.relevantFiles : null);
   };
   const meNotice = h('p', { class: 'notice', hidden: myName ? true : null }, 'בחרו למטה מי אתם בשיחה, כדי שהפרטים שלכם לא ייקלטו כפרטי הלקוח. הבחירה נשמרת לפעם הבאה.');
@@ -207,7 +242,7 @@ async function renderResult(ctx, stage, source) {
   if (myName) remember(ME_KEY, myName);
 
   // ניתוח עם Claude
-  const prompt = () => buildClaudePrompt(chatForAi(parsed, { myName }), { files: basics.files.map((f) => baseName(f.file)), today: localToday() });
+  const prompt = () => buildClaudePrompt(chatForAi(parsed, { myName }), { party, files: basics.files.map((f) => baseName(f.file)), today: localToday() });
   const answerBox = h('textarea', { id: 'wa-answer', rows: 4, dir: 'auto', placeholder: 'הדביקו כאן את כל התשובה של Claude' });
   const copyBtn = h('button', { class: 'btn btn-primary', type: 'button', onclick: async () => {
     const text = prompt();
@@ -223,9 +258,14 @@ async function renderResult(ctx, stage, source) {
     try {
       const ai = parseClaudeAnswer(answerBox.value);
       state.ai = ai;
-      const current = readForm(customerForm);
-      renderCustomer(mergeCustomer(current, ai.customer));
-      if (ai.project) { projToggle.checked = true; renderProject(ai.project); }
+      if (ai.supplier && party !== 'supplier') setParty('supplier');
+      if (party === 'supplier') {
+        renderSupplier(mergeCustomer(sUnprefix(readForm(supplierForm)), ai.supplier));
+        dealBox.value = [ai.summary, ...dealLines(ai.deal)].filter(Boolean).join('\n');
+      } else {
+        renderCustomer(mergeCustomer(readForm(customerForm), ai.customer));
+        if (ai.project) { projToggle.checked = true; renderProject(ai.project); }
+      }
       setContent(reqList); ai.requests.forEach((r) => row(reqList, r, false));
       setContent(taskList); ai.tasks.forEach((t) => row(taskList, t, true));
       renderFiles(ai.relevantFiles.length ? ai.relevantFiles : null);
@@ -239,6 +279,7 @@ async function renderResult(ctx, stage, source) {
   const progress = h('span', { class: 'muted' });
   saveBtn.addEventListener('click', async () => {
     setContent(errorsEl);
+    if (party === 'supplier') return saveSupplier();
     const c = readForm(customerForm);
     const customerId = matchSel.value || null;
     if (!customerId && !c.name) { setContent(errorsEl, h('div', {}, 'חסר שם לקוח')); return; }
@@ -268,33 +309,72 @@ async function renderResult(ctx, stage, source) {
     } catch (e) { setContent(errorsEl, h('div', {}, e.message)); saveBtn.disabled = false; setContent(progress); }
   });
 
+  const saveSupplier = async () => {
+    const sv = sUnprefix(readForm(supplierForm));
+    const supplierId = supMatchSel.value || null;
+    if (!supplierId && !sv.nameEn) { setContent(errorsEl, h('div', {}, 'חסר שם לספק')); return; }
+    const files = [...fileChecks.values()].filter((x) => x.cb.checked).map(({ f, src }) => ({ name: baseName(f.file), size: src.size, load: src.load, caption: f.caption, title: f.caption ? f.caption.split('\n')[0].slice(0, 80) : prettyName(f.file) }));
+    if (files.length && !projSel.value) { setContent(errorsEl, h('div', {}, 'קבצים נשמרים במסמכי פרויקט. בחרו פרויקט, או בטלו את סימון הקבצים.')); return; }
+    saveBtn.disabled = true;
+    try {
+      const r = await saveSupplierIntake(store, {
+        supplierId, supplier: { ...sv, whatsapp: sv.phone }, contactName: sv.contactName, projectId: projSel.value || null,
+        summaryText: dealBox.value, tasks: [...taskList.children].map((el) => el.read()).filter(Boolean), files,
+        onProgress: (t) => setContent(progress, t),
+      });
+      if (source.inboxId) await removeShare(source.inboxId).catch(() => {});
+      const parts = [r.created ? 'נוצר ספק' : (r.filled.length ? 'הספק עודכן' : 'הספק קיים'), r.linked && 'שויך לפרויקט', r.comm && 'סיכום ביומן', r.tasks && `${r.tasks} משימות`, r.docs && `${r.docs} קבצים`].filter(Boolean);
+      toast(`נשמר: ${parts.join(', ')}`);
+      location.hash = projSel.value ? `#/projects/${projSel.value}` : `#/suppliers/${r.supplier.id}`;
+    } catch (e) { setContent(errorsEl, h('div', {}, e.message)); saveBtn.disabled = false; setContent(progress); }
+  };
+
+  // לקוח או ספק
+  const partySel = h('select', { id: 'wa-party' }, h('option', { value: 'customer' }, 'לקוח'), h('option', { value: 'supplier' }, 'ספק'));
+  const customerOnly = []; const supplierOnly = [];
+  const setParty = (v) => {
+    party = v; partySel.value = v;
+    for (const el of customerOnly) el.hidden = v !== 'customer';
+    for (const el of supplierOnly) el.hidden = v !== 'supplier';
+    copyBtn.textContent = ''; copyBtn.append(icon('copy', 18), 'העתקת השיחה + ההוראות');
+    renderFiles(state.ai?.relevantFiles?.length ? state.ai.relevantFiles : null);
+  };
+  partySel.addEventListener('change', () => setParty(partySel.value));
+
+  renderSupplier(supplierBasics());
   renderCustomer(basics.customer);
   renderFiles();
   renderProject(null);
 
+  const only = (list, node) => { const el = h('div', { class: 'mt' }, node); list.push(el); return el; };
   const field = (label, el, hint) => h('label', { class: 'field' }, h('span', { class: 'field-label' }, label), el, hint || null);
   const span = (a, b) => (a && b ? `${a.slice(8, 10)}/${a.slice(5, 7)}/${a.slice(0, 4)} עד ${b.slice(8, 10)}/${b.slice(5, 7)}/${b.slice(0, 4)}` : '');
   setContent(stage,
     section('השיחה', h('div', {},
       h('p', { class: 'muted' }, [title && `"${title}"`, `${basics.messageCount} הודעות`, span(parsed.firstAt, parsed.lastAt)].filter(Boolean).join(' · ')),
       meNotice,
-      h('div', { class: 'form-grid' }, field('מי אני בשיחה', meSel, h('span', { class: 'field-hint' }, 'כדי שהטלפון והמייל שלי לא ייקלטו כפרטי הלקוח'))))),
+      h('div', { class: 'form-grid' }, field('השיחה היא עם', partySel), field('מי אני בשיחה', meSel, h('span', { class: 'field-hint' }, 'כדי שהטלפון והמייל שלי לא ייקלטו כפרטי הלקוח'))))),
     h('div', { class: 'mt' }, section('ניתוח מלא עם Claude (בלי עלות)', h('div', {},
       h('ol', { class: 'wi-steps' },
         h('li', {}, copyBtn),
         h('li', {}, h('a', { class: 'btn btn-ghost', href: 'https://claude.ai/new', target: '_blank', rel: 'noopener' }, 'פתיחת Claude'), h('span', { class: 'muted small' }, ' ומדביקים שם כהודעה חדשה')),
         h('li', {}, h('label', { class: 'field field-full' }, h('span', { class: 'field-label' }, 'מעתיקים את התשובה של Claude ומדביקים כאן'), answerBox), fillBtn)),
       summaryEl))),
-    h('div', { class: 'mt' }, section('הלקוח', h('div', {},
+    only(customerOnly, section('הלקוח', h('div', {},
       h('div', { class: 'form-grid' }, field('לשמור אל', matchSel, matchHint)), customerForm))),
-    h('div', { class: 'mt' }, section('פרויקט', h('div', {},
+    only(customerOnly, section('פרויקט', h('div', {},
       h('label', { class: 'field field-check' }, projToggle, h('span', {}, 'ליצור פרויקט חדש ללקוח')), projForm))),
-    h('div', { class: 'mt' }, section('בקשות הלקוח (מול הספק)', h('div', {}, reqList,
+    only(customerOnly, section('בקשות הלקוח (מול הספק)', h('div', {}, reqList,
       h('button', { class: 'link-btn', type: 'button', onclick: () => row(reqList, { title: '' }, false) }, '+ הוספת בקשה'),
       h('p', { class: 'muted small' }, 'בקשות נשמרות רק כשנוצר פרויקט.')))),
+    only(supplierOnly, section('הספק', h('div', {},
+      h('div', { class: 'form-grid' }, field('לשמור אל', supMatchSel, supHint), field('פרויקט', projSel, h('span', { class: 'field-hint' }, 'הספק ישויך לפרויקט, והקבצים יישמרו בו'))), supplierForm))),
+    only(supplierOnly, section('תנאים וסיכום', h('div', {},
+      h('label', { class: 'field field-full' }, h('span', { class: 'field-label' }, 'יישמר כסיכום ביומן התקשורת של הספק'), dealBox)))),
     h('div', { class: 'mt' }, section('משימות', h('div', {}, taskList,
       h('button', { class: 'link-btn', type: 'button', onclick: () => row(taskList, { title: '' }, true) }, '+ הוספת משימה')))),
-    h('div', { class: 'mt' }, section('תמונות וקבצים מהלקוח', filesBox)),
+    h('div', { class: 'mt' }, section('תמונות וקבצים מהשיחה', filesBox)),
     errorsEl,
     h('div', { class: 'form-actions mt' }, saveBtn, progress));
+  setParty(party);
 }

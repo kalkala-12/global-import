@@ -107,11 +107,12 @@ export function chatForAi(parsed, { myName = null, maxChars = 60000 } = {}) {
 
 const EMPTY_AI = () => ({
   customer: { name: '', businessName: '', contactName: '', phone: '', email: '', city: '', address: '', companyId: '' },
-  project: null, requests: [], tasks: [], relevantFiles: [], summary: '',
+  project: null, requests: [], tasks: [], relevantFiles: [], summary: '', supplier: null, deal: null,
 });
 
 /** הוראות + השיחה, להדבקה באפליקציית Claude. התשובה המבוקשת: JSON אחד. */
-export function buildClaudePrompt(chatText, { files = [], today = '' } = {}) {
+export function buildClaudePrompt(chatText, { files = [], today = '', party = 'customer' } = {}) {
+  if (party === 'supplier') return supplierPrompt(chatText, { files, today });
   return `אני מנהל עסק של ייבוא ותיווך מול ספקים בסין. למטה שיחת WhatsApp עם לקוח (השורות שמסומנות "אני" הן שלי).
 חלץ ממנה את המידע לעבודה, והחזר JSON אחד בלבד בתוך בלוק \`\`\`json, בלי שום טקסט נוסף, במבנה הזה:
 
@@ -132,6 +133,29 @@ export function buildClaudePrompt(chatText, { files = [], today = '' } = {}) {
 - relevantFiles: שמות הקבצים מהשיחה שקשורים למוצר (תמונות, שרטוטים, לוגו). לא כולל מדבקות או תמונות לא קשורות.
 - summary: 2-3 משפטים בעברית על מה הלקוח רוצה ומה מצב השיחה.
 ${files.length ? `\nקבצים שהלקוח שלח: ${files.join(', ')}\n` : ''}
+השיחה:
+${chatText}`;
+}
+
+function supplierPrompt(chatText, { files, today }) {
+  return `אני מנהל עסק של ייבוא ותיווך מול ספקים בסין. למטה שיחת WhatsApp עם ספק (השורות שמסומנות "אני" הן שלי).
+חלץ ממנה את המידע לעבודה, והחזר JSON אחד בלבד בתוך בלוק \`\`\`json, בלי שום טקסט נוסף, במבנה הזה:
+
+{
+  "supplier": { "nameEn": "", "nameZh": "", "contactName": "", "phone": "", "wechat": "", "email": "", "city": "", "address": "", "website": "", "alibabaUrl": "" },
+  "deal": { "product": "", "samplePrice": "", "sampleLeadDays": null, "unitPrice": "", "quantity": null, "productionLeadDays": null, "currency": "", "moq": null, "shipping": "", "openIssues": "" },
+  "tasks": [ { "title": "", "dueAt": "" } ],
+  "relevantFiles": [ "" ],
+  "summary": ""
+}
+
+כללים:
+- supplier: פרטי הספק בלבד, לא שלי. nameEn הוא שם החברה באנגלית, ואם הוא לא ידוע, שם איש הקשר. שדה שלא מופיע נשאר "".
+- deal: התנאים האחרונים שסוכמו או הוצעו. מחירים כטקסט עם המספר כפי שנכתב (למשל "0.1"), currency כמו USD או CNY, וימים ומספרים כמספר או null. shipping: מה נאמר על משלוח ועלויות. openIssues: מה עדיין פתוח או מחכה לתשובה.
+- tasks: מה אני צריך לעשות בעקבות השיחה. dueAt בפורמט YYYY-MM-DD אם נאמר תאריך, אחרת "". היום ${today || 'לא ידוע'}.
+- relevantFiles: שמות הקבצים מהשיחה שחשוב לשמור (הצעות מחיר, packing list, תמונות דוגמה, קבצי עיצוב). לא כולל מדבקות.
+- summary: 2-4 משפטים בעברית על מצב העבודה מול הספק.
+${files.length ? `\nקבצים בשיחה: ${files.join(', ')}\n` : ''}
 השיחה:
 ${chatText}`;
 }
@@ -163,7 +187,55 @@ export function parseClaudeAnswer(text) {
   out.tasks = (Array.isArray(j.tasks) ? j.tasks : []).map((t) => ({ title: str(t?.title), dueAt: isoDate(t?.dueAt) })).filter((t) => t.title);
   out.relevantFiles = (Array.isArray(j.relevantFiles) ? j.relevantFiles : []).map(str).filter(Boolean);
   out.summary = str(j.summary);
+  if (j.supplier) {
+    out.supplier = {};
+    for (const k of SUPPLIER_KEYS) out.supplier[k] = str(j.supplier[k]);
+    if (out.supplier.phone) out.supplier.phone = normalizeIlPhone(out.supplier.phone) || out.supplier.phone;
+    if (out.supplier.email) out.supplier.email = out.supplier.email.toLowerCase();
+  }
+  if (j.deal && typeof j.deal === 'object') {
+    const d = j.deal; const num = (v) => { const n = Number(String(v ?? '').replace(/[^\d.]/g, '')); return n > 0 ? n : null; };
+    out.deal = { product: str(d.product), samplePrice: str(d.samplePrice), sampleLeadDays: num(d.sampleLeadDays), unitPrice: str(d.unitPrice),
+      quantity: num(d.quantity), productionLeadDays: num(d.productionLeadDays), currency: str(d.currency).toUpperCase(), moq: num(d.moq), shipping: str(d.shipping), openIssues: str(d.openIssues) };
+  }
   return out;
+}
+
+export const SUPPLIER_KEYS = ['nameEn', 'nameZh', 'contactName', 'phone', 'wechat', 'email', 'city', 'address', 'website', 'alibabaUrl'];
+
+/** התנאים מהספק כשורות טקסט בעברית (לסיכום שנשמר ביומן התקשורת) */
+export function dealLines(d) {
+  if (!d) return [];
+  const cur = d.currency ? ` ${d.currency}` : '';
+  return [
+    d.product && `מוצר: ${d.product}`,
+    d.samplePrice && `דוגמה: ${d.samplePrice}${cur}${d.sampleLeadDays ? ` · ${d.sampleLeadDays} ימים` : ''}`,
+    d.unitPrice && `מחיר ליחידה: ${d.unitPrice}${cur}${d.quantity ? ` לכמות ${d.quantity.toLocaleString('en-US')}` : ''}${d.productionLeadDays ? ` · ייצור ${d.productionLeadDays} ימים` : ''}`,
+    d.moq && `MOQ: ${d.moq.toLocaleString('en-US')}`,
+    d.shipping && `משלוח: ${d.shipping}`,
+    d.openIssues && `פתוח: ${d.openIssues}`,
+  ].filter(Boolean);
+}
+
+const HEBREW = /[\u0590-\u05FF]/; const CJK = /[\u3400-\u9FFF]/;
+/** ניחוש: ספק (שם בסינית, או שהצד השני כותב כמעט רק באנגלית) או לקוח */
+export function guessParty(parsed, { myName = null, title = '' } = {}) {
+  const side = pickCustomerSide(parsed.participants || [], { myName, title });
+  if (side.all.some((n) => CJK.test(n)) || CJK.test(title)) return 'supplier';
+  const texts = (parsed.messages || []).filter((m) => m.kind === 'text' && m.sender && m.sender !== myName && side.all.includes(m.sender)).map((m) => m.text);
+  if (texts.length < 3) return 'customer';
+  const latinOnly = texts.filter((t) => /[A-Za-z]/.test(t) && !HEBREW.test(t)).length;
+  return latinOnly / texts.length >= 0.6 ? 'supplier' : 'customer';
+}
+
+/** ספק קיים שמתאים: טלפון / WhatsApp, מייל, WeChat, ואז שם באנגלית */
+export function findExistingSupplier(suppliers, s) {
+  const ph = digits(s.phone);
+  if (ph.length >= 8) { const hit = suppliers.find((x) => [x.phone, x.whatsapp].some((v) => digits(v) === ph)); if (hit) return hit; }
+  if (s.email) { const hit = suppliers.find((x) => (x.email || '').toLowerCase() === s.email.toLowerCase()); if (hit) return hit; }
+  if (s.wechat) { const hit = suppliers.find((x) => (x.wechat || '').toLowerCase() === s.wechat.toLowerCase()); if (hit) return hit; }
+  const n = clean(s.nameEn).toLowerCase();
+  return (n && suppliers.find((x) => clean(x.nameEn).toLowerCase() === n)) || null;
 }
 
 /** מיזוג: מה ש-Claude מצא גובר, ומה שחסר נלקח מהזיהוי הבסיסי */
