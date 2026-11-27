@@ -22,7 +22,8 @@ import { transactions, renderFinance } from './modules/finance.js';
 import { shipments, renderCbmCalculator } from './modules/shipments.js';
 import { documents } from './modules/documents.js';
 import { communications } from './modules/communications.js';
-import { renderChats, renderImport, renderChat, renderShare } from './modules/whatsapp.js';
+import { renderChats, renderChat, renderShare } from './modules/whatsapp.js';
+import { renderIntake } from './modules/wa-intake.js';
 import { renderReports, renderFinancePrint, renderProjectPrint } from './modules/reports.js';
 import { installAutomations } from './automations.js';
 import { FIREBASE_CONFIG, FIREBASE_SDK_VERSION } from './config.js';
@@ -106,8 +107,9 @@ function start(root, adapter, { storageLabel, userId, session = null }) {
     { pattern: 'cbm', render: page('shipments', () => renderCbmCalculator(ctx)), onError },
     ...entityRoutes('documents', documents),
     ...entityRoutes('comms', communications),
-    { pattern: 'whatsapp', render: page('whatsapp', () => renderChats(ctx)), onError },
-    { pattern: 'whatsapp/import', render: page('whatsapp', (_, q) => renderImport(ctx, q), { form: true }), onError },
+    { pattern: 'whatsapp', render: page('whatsapp', (_, q) => renderIntake(ctx, q), { form: true }), onError },
+    { pattern: 'whatsapp/import', render: page('whatsapp', (_, q) => renderIntake(ctx, q), { form: true }), onError },
+    { pattern: 'whatsapp/chats', render: page('whatsapp', () => renderChats(ctx)), onError },
     { pattern: 'whatsapp/share', render: page('whatsapp', (_, q) => renderShare(ctx, q)), onError },
     { pattern: 'whatsapp/:id', render: page('whatsapp', ({ id }) => renderChat(ctx, id)), onError },
     { pattern: 'reports', render: page('reports', () => renderReports(ctx)), onError },

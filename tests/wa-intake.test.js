@@ -1,0 +1,44 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createStore } from '../js/data/store.js';
+import { createMemoryAdapter } from '../js/data/adapters/memory.js';
+import { saveIntake } from '../js/data/wa-intake.js';
+
+const fresh = () => createStore(createMemoryAdapter());
+const file = (name) => ({ name, size: 3, load: async () => new Blob(['abc'], { type: 'image/jpeg' }) });
+
+test('לקוח חדש + פרויקט + בקשות + משימות + תמונות', async () => {
+  const store = fresh();
+  const r = await saveIntake(store, {
+    customer: { name: 'דני כהן', phone: '054-1234567', email: '' },
+    project: { name: 'כוסות', productType: 'כוסות נייר', plannedQty: 2000, dueAt: '2027-01-15', description: '250 מ"ל' },
+    requests: [{ title: 'לוגו בצבע אחד' }, { title: '' }],
+    tasks: [{ title: 'לשלוח הצעה', dueAt: '' }],
+    files: [file('a.jpg'), file('b.jpg')],
+    summary: 'רוצה כוסות',
+  });
+  assert.equal(r.created, true);
+  const c = await store.get('customers', r.customer.id);
+  assert.equal(c.name, 'דני כהן'); assert.equal(c.status, 'lead'); assert.equal(c.email, undefined);
+  const p = await store.get('projects', r.project.id);
+  assert.equal(p.customerId, c.id); assert.equal(p.plannedQty, 2000); assert.match(p.description, /סיכום השיחה: רוצה כוסות/);
+  assert.equal(r.requests, 1); assert.equal(r.tasks, 1); assert.equal(r.docs, 2);
+  const docs = await store.list('documents');
+  assert.equal(docs.length, 2); assert.ok(docs.every((d) => d.projectId === p.id && d.customerId === c.id));
+  assert.equal((await store.list('whatsapp_chats')).length, 0, 'השיחה עצמה לא נשמרת');
+});
+
+test('לקוח קיים: ממלא רק שדות ריקים, ובלי פרויקט הקבצים לא נשמרים', async () => {
+  const store = fresh();
+  const old = await store.create('customers', { name: 'דני', phone: '050-0000000' });
+  const r = await saveIntake(store, { customerId: old.id, customer: { name: 'דני כהן', phone: '054-1234567', email: 'd@x.com' }, files: [file('a.jpg')] });
+  const c = await store.get('customers', old.id);
+  assert.equal(c.name, 'דני'); assert.equal(c.phone, '050-0000000'); assert.equal(c.email, 'd@x.com');
+  assert.deepEqual(r.filled, ['email']);
+  assert.deepEqual(r.skippedFiles, ['a.jpg']);
+  assert.equal((await store.list('customers')).length, 1);
+});
+
+test('לקוח חדש בלי שם — שגיאה', async () => {
+  await assert.rejects(() => saveIntake(fresh(), { customer: { phone: '054-1234567' } }), /חסר שם/);
+});

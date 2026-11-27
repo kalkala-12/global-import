@@ -213,5 +213,5 @@ export async function renderSettings({ store, view, storageLabel, session }) {
       h('div', { class: 'quick-actions' }, loadBtn, archiveDemo)),
     h('section', { class: 'card' },
       h('h2', {}, 'גרסה'),
-      h('p', { class: 'muted' }, `גרסה ${APP_VERSION} · כולל ייבוא צ'אטים מוואטסאפ.`)));
+      h('p', { class: 'muted' }, `גרסה ${APP_VERSION} · כולל קליטת פרטי לקוח מ-WhatsApp.`)));
 }

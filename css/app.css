@@ -531,3 +531,20 @@ a.mini-main:hover, .mini-list a:hover .mini-main { color: var(--accent); }
 .card .sub-title { margin-top: 16px; }
 .field-check.field-full { flex-wrap: wrap; }
 .wa-img { width: min(280px, 100%); } @media (max-width: 760px) { .wa-img { width: 220px; max-height: 300px; } }
+
+/* קליטה מ-WhatsApp */
+.wi-steps { margin: 0; padding-inline-start: 22px; display: grid; gap: 14px; }
+.wi-steps > li > .btn { vertical-align: middle; }
+.wi-list { display: grid; gap: 8px; margin-bottom: 8px; }
+.wi-row { display: flex; gap: 10px; align-items: flex-start; }
+.wi-row > input[type="checkbox"] { margin-top: 12px; width: 20px; height: 20px; flex: none; }
+.wi-row-main { flex: 1; display: grid; gap: 4px; min-width: 0; }
+.wi-row input[type="text"], .wi-row input[type="date"] { min-height: 44px; }
+.wi-row input[type="date"] { flex: none; width: 150px; }
+.wi-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; }
+.wi-tile { position: relative; display: grid; gap: 4px; cursor: pointer; }
+.wi-tile > input { position: absolute; top: 6px; inset-inline-start: 6px; width: 22px; height: 22px; }
+.wi-thumb { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--border); }
+.wi-thumb-file { display: grid; place-items: center; }
+.wi-tile small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) { .wi-row { flex-wrap: wrap; } .wi-row input[type="date"] { width: calc(100% - 30px); margin-inline-start: 30px; } }

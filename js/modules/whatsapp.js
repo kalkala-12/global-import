@@ -373,7 +373,7 @@ export async function renderChat(ctx, id) {
   const { store, view } = ctx;
   storeRef = store;
   const chat = await store.get('whatsapp_chats', id);
-  if (!chat) { setContent(view, emptyState('השיחה לא נמצאה', null, h('a', { class: 'btn btn-ghost', href: '#/whatsapp' }, 'לרשימת השיחות'))); return; }
+  if (!chat) { setContent(view, emptyState('השיחה לא נמצאה', null, h('a', { class: 'btn btn-ghost', href: '#/whatsapp/chats' }, 'לרשימת השיחות'))); return; }
   const [messages, refs] = await Promise.all([loadChatMessages(store, id), refsFor(store)]);
   const rerender = () => renderChat(ctx, id);
 
@@ -409,14 +409,14 @@ export async function renderChat(ctx, id) {
   const history = (chat.imports || []).slice().reverse();
   setContent(view,
     pageHeader(chat.title, {
-      back: '#/whatsapp',
+      back: '#/whatsapp/chats',
       subtitle: h('span', { class: 'subtitle-inner' }, `${chat.messageCount} הודעות · ${fmtDate(chat.firstAt)}–${fmtDate(chat.lastAt)} · `, linkChips(chat, refs)),
       actions: chat.archivedAt ? [h('button', { class: 'btn btn-ghost', type: 'button', onclick: async () => { await store.restore('whatsapp_chats', id); rerender(); } }, 'שחזור מארכיון')] : [
         h('a', { class: 'btn btn-primary', href: `#/whatsapp/import?chatId=${id}` }, icon('plus', 18), 'עדכון מייצוא חדש'),
         h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => editLink(ctx, chat, rerender) }, icon('edit', 18), 'קישור ופרטים'),
         h('button', { class: 'btn btn-ghost', type: 'button', onclick: async () => {
           if (!(await confirmDialog({ title: 'העברה לארכיון', text: 'השיחה תוסתר מהרשימות. אפשר לשחזר אותה בכל עת.', confirmLabel: 'העברה לארכיון' }))) return;
-          await store.archive('whatsapp_chats', id); toast('השיחה הועברה לארכיון'); location.hash = '#/whatsapp';
+          await store.archive('whatsapp_chats', id); toast('השיחה הועברה לארכיון'); location.hash = '#/whatsapp/chats';
         } }, icon('archive', 18), 'ארכיון')],
     }),
     chat.archivedAt ? h('p', { class: 'notice' }, 'השיחה בארכיון.') : null,
@@ -539,7 +539,7 @@ export async function renderShare(ctx, query = {}) {
       it.url ? h('p', { dir: 'ltr' }, it.url) : null,
       files.length ? h('ul', { class: 'mini-list' }, fileRows) : null,
       h('div', { class: 'quick-actions mt' },
-        chatLike ? h('a', { class: 'btn btn-primary', href: `#/whatsapp/import?inbox=${it.id}` }, icon('wa', 18), 'ייבוא כשיחת WhatsApp') : null,
+        chatLike ? h('a', { class: 'btn btn-primary', href: `#/whatsapp/import?inbox=${it.id}` }, icon('wa', 18), 'קליטת פרטים מהשיחה') : null,
         h('button', { class: `btn ${chatLike ? 'btn-ghost' : 'btn-primary'}`, type: 'button', onclick: () => shareToComm(ctx, it) }, icon('chat', 18), 'תיעוד כהודעה ביומן התקשורת'))));
   }
 
