@@ -8,6 +8,7 @@ import { withoutAutomations, loadAutomationSettings } from '../automations.js';
 import { AUTOMATIONS } from '../core/automation-rules.js';
 import { checkIntegrity } from '../core/integrity.js';
 import { COLLECTIONS } from '../data/schema.js';
+import { APP_VERSION } from '../version.js';
 
 const DEMO_COLLECTIONS = ['customers', 'suppliers', 'contacts', 'projects', 'project_suppliers', 'products', 'product_versions', 'tasks', 'customer_requests', 'supplier_quotes', 'customer_quotes', 'orders', 'financial_transactions', 'shipments', 'documents', 'document_versions', 'communications'];
 
@@ -212,5 +213,5 @@ export async function renderSettings({ store, view, storageLabel, session }) {
       h('div', { class: 'quick-actions' }, loadBtn, archiveDemo)),
     h('section', { class: 'card' },
       h('h2', {}, 'גרסה'),
-      h('p', { class: 'muted' }, 'גרסה 1.0 · כל 8 השלבים הושלמו.')));
+      h('p', { class: 'muted' }, `גרסה ${APP_VERSION} · כולל ייבוא צ'אטים מוואטסאפ.`)));
 }
