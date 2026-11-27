@@ -15,6 +15,11 @@ export function createFirestoreAdapter(sdk, { db, storage }) {
       const snap = await getDocs(collection(db, c));
       return snap.docs.map((d) => d.data());
     },
+    /** שאילתה לפי שדה (אם ה-SDK תומך — תמיד באתר; בבדיקות עם SDK מדומה נופלים ל-getAll) */
+    ...(sdk.query && sdk.where ? { async where(c, field, value) {
+      const snap = await getDocs(sdk.query(collection(db, c), sdk.where(field, '==', value)));
+      return snap.docs.map((d) => d.data());
+    } } : {}),
     async get(c, id) {
       const snap = await getDoc(doc(db, c, id));
       return snap.exists() ? snap.data() : undefined;
@@ -52,6 +57,13 @@ export async function connectFirebase(config, version) {
   } catch { db = fsMod.getFirestore(app); }
   const storage = stMod.getStorage(app);
   const auth = authMod.getAuth(app);
+  // לבדיקות בלבד: חיבור לאמולטור המקומי (emulator/). באתר האמיתי השדה הזה לא קיים.
+  if (config.emulatorHost) {
+    const host = config.emulatorHost;
+    authMod.connectAuthEmulator(auth, `http://${host}:9099`, { disableWarnings: true });
+    fsMod.connectFirestoreEmulator(db, host, 8080);
+    stMod.connectStorageEmulator(storage, host, 9199);
+  }
   const sdk = { ...fsMod, ...stMod };
   return { adapter: createFirestoreAdapter(sdk, { db, storage }), auth, authApi: authMod };
 }

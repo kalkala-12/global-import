@@ -8,66 +8,78 @@ import { h, icon, fmtDateTime } from '../ui/dom.js';
 import { toast, modal, setContent, confirmDialog } from '../ui/components.js';
 import { makeEntity, section, side, refLink, REF_LABEL } from '../ui/entity.js';
 import { DOC_TYPES } from '../data/schema.js';
+import { guessDocType as guessType, addDocumentVersion, createDocumentWithVersion } from '../data/documents-service.js';
 
 const typeLabel = (k) => DOC_TYPES.find((t) => t.key === k)?.label || '—';
 const sizeLabel = (b) => (b > 1048576 ? `${(b / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(b / 1024))}KB`);
-const guessType = (name = '', mime = '') => {
-  const n = name.toLowerCase();
-  if (/\.(ai|cdr|eps|psd|svg)$/.test(n)) return 'graphic';
-  if (mime.startsWith('image/')) return 'photo';
-  if (mime.startsWith('video/')) return 'video';
-  return 'other';
-};
-
-/** מודאל העלאה: מסמך חדש (כולל גרסה 1) או גרסה חדשה למסמך קיים */
-export function uploadDialog(store, { projectId = null, document: doc = null, projects = [], preset = {}, onDone }) {
-  const file = h('input', { type: 'file', id: 'up-file', required: true, 'aria-label': 'בחירת קובץ' });
-  const title = h('input', { type: 'text', id: 'up-title', value: doc?.title || '', placeholder: 'שם המסמך' });
-  const type = h('select', { id: 'up-type' }, DOC_TYPES.map((t) => h('option', { value: t.key, selected: (doc?.type || preset.type) === t.key || null }, t.label)));
+/**
+ * מודאל העלאה: מסמך חדש (כולל גרסה 1) או גרסה חדשה למסמך קיים.
+ * presetFile: קובץ שכבר נבחר (משיתוף מהטלפון או מהודעת WhatsApp) — אז אפשר גם לבחור "גרסה חדשה למסמך קיים" בפרויקט.
+ * preset: { type, productId, supplierId, customerId, title, label, notes, source, chatId }
+ */
+export function uploadDialog(store, { projectId = null, document: doc = null, projects = [], preset = {}, presetFile = null, onDone }) {
+  const file = presetFile ? null : h('input', { type: 'file', id: 'up-file', required: true, 'aria-label': 'בחירת קובץ' });
+  const title = h('input', { type: 'text', id: 'up-title', value: doc?.title || preset.title || (presetFile ? presetFile.name.replace(/\.[^.]+$/, '') : ''), placeholder: 'שם המסמך' });
+  const type = h('select', { id: 'up-type' }, DOC_TYPES.map((t) => h('option', { value: t.key, selected: (doc?.type || preset.type || (presetFile ? guessType(presetFile.name, presetFile.type) : null)) === t.key || null }, t.label)));
   const proj = h('select', { id: 'up-project' }, h('option', { value: '' }, '— בחירת פרויקט —'),
     projects.map((p) => h('option', { value: p.id, selected: p.id === projectId || null }, REF_LABEL.projects(p))));
-  const label = h('input', { type: 'text', id: 'up-label', placeholder: 'למשל: תיקון צבע, שינוי מידות, אישור לקוח' });
+  const target = h('select', { id: 'up-target' }, h('option', { value: '' }, 'מסמך חדש'));
+  const label = h('input', { type: 'text', id: 'up-label', value: preset.label || '', placeholder: 'למשל: תיקון צבע, שינוי מידות, אישור לקוח' });
   const notes = h('textarea', { id: 'up-notes', rows: 2 });
+  notes.value = preset.notes || '';
   const errorsEl = h('div', { class: 'form-errors', role: 'alert' });
-  file.addEventListener('change', () => {
+  file?.addEventListener('change', () => {
     const f = file.files?.[0];
     if (f && !title.value) title.value = f.name.replace(/\.[^.]+$/, '');
     if (f && !doc) type.value = guessType(f.name, f.type);
   });
   const field = (lbl, el, full) => h('label', { class: `field ${full ? 'field-full' : ''}` }, h('span', { class: 'field-label' }, lbl), el);
+  const newOnly = [];
+  const targetField = presetFile && !doc ? field('הוספה כ…', target, true) : null;
+  const refreshTargets = async () => {
+    if (!targetField) return;
+    const pid = projectId || proj.value;
+    const docs = pid ? (await store.listWhere('documents', 'projectId', pid)).sort((a, b) => (a.title < b.title ? -1 : 1)) : [];
+    setContent(target, h('option', { value: '' }, 'מסמך חדש'), docs.map((d) => h('option', { value: d.id }, `גרסה חדשה של: ${d.title}${d.currentVersionNo ? ` (כרגע גרסה ${d.currentVersionNo})` : ''}`)));
+  };
+  target.addEventListener('change', () => newOnly.forEach((el) => { el.hidden = !!target.value; }));
+  proj.addEventListener('change', refreshTargets);
+  const titleField = doc ? null : field('שם המסמך', title, true);
+  const typeField = doc ? null : field('סוג', type);
+  newOnly.push(...[titleField, typeField].filter(Boolean));
   const body = h('form', { class: 'form' }, h('div', { class: 'form-grid' },
-    field('קובץ (אפשר גם לצלם מהטלפון)', file, true),
-    doc ? null : field('שם המסמך', title, true),
-    doc ? null : field('סוג', type),
+    presetFile ? h('div', { class: 'field field-full' }, h('span', { class: 'field-label' }, 'קובץ'), h('div', { class: 'file-chip', dir: 'auto' }, icon('file', 16), presetFile.name)) : field('קובץ (אפשר גם לצלם מהטלפון)', file, true),
     doc || projectId ? null : field('פרויקט', proj),
+    targetField, titleField, typeField,
     field('תיאור הגרסה', label, true),
     field('הערות', notes, true)), errorsEl);
+  refreshTargets();
   let busy = false;
   modal({
-    title: doc ? `גרסה חדשה · ${doc.title}` : 'העלאת מסמך',
+    title: doc ? `גרסה חדשה · ${doc.title}` : (presetFile ? 'שמירה כמסמך' : 'העלאת מסמך'),
     body,
-    actions: [{ label: 'ביטול', onClick: (c) => c() }, { label: 'העלאה', primary: true, onClick: async (close) => {
+    actions: [{ label: 'ביטול', onClick: (c) => c() }, { label: presetFile ? 'שמירה' : 'העלאה', primary: true, onClick: async (close) => {
       if (busy) return;
-      const f = file.files?.[0];
+      const f = presetFile || file.files?.[0];
       const pid = doc?.projectId || projectId || proj.value;
+      const existingId = target.value;
       const errs = [];
       if (!f) errs.push('יש לבחור קובץ');
-      if (!doc && !title.value.trim()) errs.push('יש להזין שם מסמך');
+      if (!doc && !existingId && !title.value.trim()) errs.push('יש להזין שם מסמך');
       if (!pid) errs.push('יש לבחור פרויקט');
       setContent(errorsEl, errs.map((e) => h('div', {}, e)));
       if (errs.length) return;
       busy = true;
       try {
-        const meta = await store.saveFile(f);
-        let d = doc;
-        if (!d) d = await store.create('documents', { projectId: pid, title: title.value.trim(), type: type.value, productId: preset.productId || null, supplierId: preset.supplierId || null });
-        const versions = (await store.list('document_versions')).filter((v) => v.documentId === d.id);
-        const versionNo = versions.reduce((m, v) => Math.max(m, v.versionNo), 0) + 1;
-        await store.create('document_versions', { documentId: d.id, projectId: pid, versionNo, label: label.value.trim(), notes: notes.value.trim(), ...meta, approved: false, sentToSupplier: false });
-        await store.update('documents', d.id, { currentVersionNo: versionNo, currentFileName: meta.fileName, lastUploadAt: new Date().toISOString() });
-        toast(`הועלתה גרסה ${versionNo}`);
+        const meta = preset.fileMeta || await store.saveFile(f);
+        let d = doc || (existingId ? await store.get('documents', existingId) : null);
+        let v;
+        const opts = { label: label.value.trim(), notes: notes.value.trim() };
+        if (d) v = await addDocumentVersion(store, d, meta, opts);
+        else ({ document: d, version: v } = await createDocumentWithVersion(store, { projectId: pid, title: title.value.trim(), type: type.value, productId: preset.productId || null, supplierId: preset.supplierId || null, customerId: preset.customerId || null, source: preset.source || null, chatId: preset.chatId || null }, meta, opts));
+        toast(`נשמרה גרסה ${v.versionNo}`);
         close();
-        onDone?.(d);
+        onDone?.(d, v);
       } catch (e) {
         setContent(errorsEl, h('div', {}, e.name === 'QuotaExceededError' ? 'אין מספיק מקום בדפדפן. כדאי לחבר את Firebase Storage.' : e.message));
       } finally { busy = false; }

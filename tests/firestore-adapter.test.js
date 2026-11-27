@@ -47,3 +47,23 @@ test('Firestore adapter: יצירה, מספור, ארכיון, כללים, קב�
   assert.equal(backup.data.__files.length, 1);
   assert.equal(backup.data.__counters.find((x) => x.key.startsWith('customers')).value, 2);
 });
+
+test('Firestore adapter: listWhere משתמש בשאילתה (query/where) כשה-SDK תומך', async () => {
+  const { sdk } = fakeSdk();
+  let queried = null;
+  sdk.query = (coll, w) => ({ ...coll, w });
+  sdk.where = (field, op, value) => ({ field, op, value });
+  const origGetDocs = sdk.getDocs;
+  sdk.getDocs = async (q) => {
+    const snap = await origGetDocs(q);
+    if (!q.w) return snap;
+    queried = q.w;
+    return { docs: snap.docs.filter((d) => d.data()[q.w.field] === q.w.value) };
+  };
+  const store = createStore(createFirestoreAdapter(sdk, { db: {}, storage: {} }));
+  await store.create('whatsapp_messages', { chatId: 'a', seq: 0, messages: [] });
+  await store.create('whatsapp_messages', { chatId: 'b', seq: 0, messages: [] });
+  const rows = await store.listWhere('whatsapp_messages', 'chatId', 'a');
+  assert.equal(rows.length, 1);
+  assert.deepEqual(queried, { field: 'chatId', op: '==', value: 'a' });
+});

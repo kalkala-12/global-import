@@ -17,16 +17,45 @@
   [headers.values]
     Cache-Control = "no-cache"
 [[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Content-Type = "application/manifest+json"
+    Cache-Control = "no-cache"
+[[headers]]
   for = "/css/*"
   [headers.values]
     Cache-Control = "no-cache"
 
 # קבצים שלא אמורים להיות נגישים מהאתר
+# force = true חובה: בלי זה Netlify מגיש קבצים קיימים ומתעלם מההפניה
 [[redirects]]
   from = "/tests/*"
   to = "/"
   status = 404
+  force = true
 [[redirects]]
   from = "/firebase/*"
   to = "/"
   status = 404
+  force = true
+[[redirects]]
+  from = "/emulator/*"
+  to = "/"
+  status = 404
+  force = true
+[[redirects]]
+  from = "/docs/*"
+  to = "/"
+  status = 404
+  force = true
+
+# שיתוף מהטלפון מטופל ב-sw.js. אם ה-Service Worker עוד לא הותקן (פתיחה ראשונה), מחזירים למסך השיתוף עם הסבר
+[[redirects]]
+  from = "/share-target"
+  to = "/?share=nosw"
+  status = 303
+  force = true

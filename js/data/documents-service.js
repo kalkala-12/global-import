@@ -1,0 +1,35 @@
+/**
+ * מסמכים עם גרסאות — פעולות על הנתונים בלבד (בלי מסך), כדי שגם ייבוא WhatsApp וגם מסך ההעלאה ישתמשו באותו כלל:
+ * כל קובץ הוא גרסה חדשה, וגרסה קודמת לא נדרסת.
+ */
+import { nextVersionNo } from '../core/rules.js';
+
+export function guessDocType(name = '', mime = '') {
+  const n = name.toLowerCase();
+  if (/\.(ai|cdr|eps|psd|svg)$/.test(n)) return 'graphic';
+  if (mime.startsWith('image/')) return 'photo';
+  if (mime.startsWith('video/')) return 'video';
+  if (/invoice|חשבונית|\binv\b|pi[-_ ]?\d/i.test(n)) return 'invoice';
+  if (/quot|הצעת/i.test(n)) return 'quote';
+  if (/\b(bl|b\/l|awb|packing)\b|bill of lading|שטר/i.test(n)) return 'shipping';
+  return 'other';
+}
+
+/** מוסיף גרסה למסמך קיים. meta = תוצאת store.saveFile */
+export async function addDocumentVersion(store, doc, meta, { label = '', notes = '', extra = {} } = {}) {
+  const versions = await store.listWhere('document_versions', 'documentId', doc.id, { includeArchived: true });
+  const versionNo = nextVersionNo(versions);
+  const v = await store.create('document_versions', {
+    documentId: doc.id, projectId: doc.projectId, versionNo, label, notes, ...meta, approved: false, sentToSupplier: false, ...extra,
+  });
+  await store.update('documents', doc.id, { currentVersionNo: versionNo, currentFileName: meta.fileName, lastUploadAt: new Date().toISOString() });
+  return v;
+}
+
+/** מסמך חדש + גרסה 1 */
+export async function createDocumentWithVersion(store, { projectId, title, type, productId = null, supplierId = null, customerId = null, source = null, chatId = null }, meta, opts = {}) {
+  if (!projectId) throw new Error('מסמך חייב להיות משויך לפרויקט');
+  const doc = await store.create('documents', { projectId, title, type: type || guessDocType(meta.fileName, meta.mime), productId, supplierId, customerId, source, chatId });
+  const version = await addDocumentVersion(store, doc, meta, opts);
+  return { document: doc, version };
+}

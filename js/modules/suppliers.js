@@ -6,6 +6,7 @@ import { SUPPLIER_KINDS, SUPPLIER_RATING_CRITERIA } from '../data/schema.js';
 import { CURRENCIES } from '../core/money.js';
 import { ratingAverage } from '../core/rules.js';
 import { commsTimeline } from './communications.js';
+import { chatsSection } from './whatsapp.js';
 
 const CURRENCY_OPTS = Object.values(CURRENCIES).map((c) => ({ key: c.code, label: `${c.code} · ${c.label}` }));
 const kindLabel = (k) => SUPPLIER_KINDS.find((x) => x.key === k)?.label || '—';
@@ -119,6 +120,7 @@ export const suppliers = makeEntity({
       side(section(`דירוג פנימי${avg ? ` · ★ ${avg}` : ''}`, h('div', {}, ratingGrid, h('p', { class: 'muted small' }, 'הדירוג גלוי לך בלבד.')))),
       section(`פרויקטים (${links.length})`, projectsOfSupplier(links, pById)),
       await commsTimeline(store, (x) => x.supplierId === r.id, `#/comms/new?partyType=supplier&supplierId=${r.id}`),
+      await chatsSection(store, (x) => x.supplierId === r.id, `#/whatsapp/import?supplierId=${r.id}`),
     ];
   },
 });

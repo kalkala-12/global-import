@@ -23,12 +23,13 @@ export const REF_LABEL = {
   shipments: (r) => `${r.number}${r.trackingNumber ? ` · ${r.trackingNumber}` : ''}`,
   documents: (r) => r.title,
   communications: (r) => (r.content || '').slice(0, 60),
+  whatsapp_chats: (r) => r.title,
   financial_transactions: (r) => r.description || (r.kind === 'income' ? 'הכנסה' : 'הוצאה'),
 };
 export const ROUTE_OF = {
   customers: 'customers', suppliers: 'suppliers', projects: 'projects', products: 'products',
   tasks: 'tasks', customer_requests: 'requests', supplier_quotes: 'supplier-quotes', customer_quotes: 'quotes',
-  orders: 'orders', financial_transactions: 'transactions', shipments: 'shipments', documents: 'documents', communications: 'comms',
+  orders: 'orders', financial_transactions: 'transactions', shipments: 'shipments', documents: 'documents', communications: 'comms', whatsapp_chats: 'whatsapp',
 };
 
 /** טוען רשומות מקושרות (כולל ארכיון, כדי שתוויות לא ייעלמו) */

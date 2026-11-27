@@ -22,6 +22,7 @@ import { transactions, renderFinance } from './modules/finance.js';
 import { shipments, renderCbmCalculator } from './modules/shipments.js';
 import { documents } from './modules/documents.js';
 import { communications } from './modules/communications.js';
+import { renderChats, renderImport, renderChat, renderShare } from './modules/whatsapp.js';
 import { renderReports, renderFinancePrint, renderProjectPrint } from './modules/reports.js';
 import { installAutomations } from './automations.js';
 import { FIREBASE_CONFIG, FIREBASE_SDK_VERSION } from './config.js';
@@ -69,7 +70,9 @@ function start(root, adapter, { storageLabel, userId, session = null }) {
     layout.setActive(key);
     await fn(params, query);
   };
-  const onError = (e) => setContent(layout.view, emptyState('אירעה שגיאה', e.message));
+  const onError = (e) => setContent(layout.view, e?.code === 'permission-denied' || e?.code === 'storage/unauthorized'
+    ? emptyState('אין הרשאה', 'המשתמש מחובר, אבל לא הוגדרה לו הרשאה במערכת. הבעלים צריך להוסיף אותו לאוסף users ב-Firebase (ראו docs/FIREBASE.md, סעיף 2).')
+    : emptyState('אירעה שגיאה', e.message));
 
   /** מסמן פריט תפריט אחר כפעיל (תנועות → כספים, הצעות ספק → הצעות מחיר) */
   const retag = (render, key) => async (params, query) => { await render(params, query); layout.setActive(key); };
@@ -103,6 +106,10 @@ function start(root, adapter, { storageLabel, userId, session = null }) {
     { pattern: 'cbm', render: page('shipments', () => renderCbmCalculator(ctx)), onError },
     ...entityRoutes('documents', documents),
     ...entityRoutes('comms', communications),
+    { pattern: 'whatsapp', render: page('whatsapp', () => renderChats(ctx)), onError },
+    { pattern: 'whatsapp/import', render: page('whatsapp', (_, q) => renderImport(ctx, q), { form: true }), onError },
+    { pattern: 'whatsapp/share', render: page('whatsapp', (_, q) => renderShare(ctx, q)), onError },
+    { pattern: 'whatsapp/:id', render: page('whatsapp', ({ id }) => renderChat(ctx, id)), onError },
     { pattern: 'reports', render: page('reports', () => renderReports(ctx)), onError },
     { pattern: 'reports/finance', render: page('reports', (_, q) => renderFinancePrint(ctx, q)), onError },
     { pattern: 'reports/project/:id', render: page('reports', ({ id }) => renderProjectPrint(ctx, id)), onError },
@@ -112,7 +119,18 @@ function start(root, adapter, { storageLabel, userId, session = null }) {
   ctx.router = router;
   ctx.refreshView = () => router.run();
   installAutomations(store, () => { if (!document.querySelector('.modal-backdrop') && !document.body.classList.contains('is-form')) router.run(); });
+  // שיתוף מהטלפון שהגיע לפני שה-Service Worker הותקן (ראו netlify.toml)
+  if (new URLSearchParams(location.search).get('share') === 'nosw') {
+    history.replaceState(null, '', `${location.pathname}#/whatsapp/share?nosw=1`);
+  }
   router.run();
 }
 
+/** Service Worker — רק לקבלת שיתוף מהטלפון (sw.js). לא שומר את האתר במטמון. */
+function registerShareTarget() {
+  if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
+  navigator.serviceWorker.register('./sw.js').catch((e) => console.warn('Service Worker לא נרשם:', e.message));
+}
+
+registerShareTarget();
 boot();

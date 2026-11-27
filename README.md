@@ -1,4 +1,4 @@
-# מערכת ניהול עסק ייבוא — גרסה 1.0
+# מערכת ניהול עסק ייבוא — גרסה 1.2
 
 מערכת לניהול עסק תיווך וייבוא מול ספקים בסין: לקוחות, ספקים, פרויקטים, מוצרים, בקשות, משימות, הצעות מחיר, הזמנות, עמלות, כספים, שילוח, מסמכים ותקשורת.
 המערכת בעברית מלאה, בכיוון RTL, ועובדת גם במחשב וגם באייפון.
@@ -14,13 +14,15 @@
 | 6 | משלוחים, קרטונים ו-CBM, השוואת חברות שילוח, מחשבון CBM, מסמכים עם גרסאות קבצים, יומן תקשורת |
 | 7 | לוח בקרה ו"דורש טיפול", דוחות, ייצוא Excel / CSV / PDF (כולל פרויקט שלם), סינון מתקדם |
 | 8 | אוטומציות (כבוי / לשאול / אוטומטי), פעמון התראות, משימות חוזרות, בדיקת תקינות נתונים, בדיקות אבטחה |
-| Firebase | הקוד מוכן: Adapter, התחברות, Security Rules. ההפעלה לפי `docs/FIREBASE.md` |
+| 1.2 | שיחות WhatsApp: ייבוא "ייצוא צ'אט" (אייפון ואנדרואיד), קישור ללקוח / ספק / פרויקט, ציר זמן, קבצים כמסמכים עם גרסאות, שיתוף ישיר מאנדרואיד. ראו `docs/WHATSAPP.md` |
+| Firebase | הקוד מוכן ונבדק מול אמולטור Firebase (`emulator/`): Adapter, התחברות, Security Rules. ההפעלה לפי `docs/FIREBASE.md` |
 
 ## הרצה
 
 ```bash
 npm start   # http://localhost:8080 (דורש python3)
-npm test    # 50 בדיקות (Node 20+, ללא תלויות)
+npm test    # 62 בדיקות (Node 20+, ללא תלויות)
+# בדיקות מול אמולטור Firebase (9 בדיקות, דורש Java): ראו emulator/README.md
 ```
 
 אי אפשר לפתוח את `index.html` ישירות מהקובץ (file://), כי המערכת משתמשת ב-ES Modules. צריך להריץ אותה דרך שרת.
@@ -61,8 +63,9 @@ js/core/                חישובים וכללים טהורים: money, commiss
                         rules, automation-rules, integrity, export (XLSX/CSV)
 js/data/                schema, store (Repository), adapters: indexeddb · memory · firestore
 js/ui/                  dom, components, entity (מנוע מסכים גנרי), lines, download, layout, router
-js/modules/             מסך לכל מודול
+js/modules/             מסך לכל מודול (whatsapp.js: ייבוא, ציר זמן ושיתוף)
+sw.js · manifest.webmanifest · icons/   התקנה כאפליקציה וקבלת שיתוף מהטלפון (Web Share Target)
 js/automations.js       מנוע האוטומציות
 tests/                  node:test
-docs/                   ARCHITECTURE.md · FIREBASE.md
+docs/                   ARCHITECTURE.md · FIREBASE.md · WHATSAPP.md
 ```

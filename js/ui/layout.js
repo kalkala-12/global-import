@@ -16,6 +16,7 @@ export const NAV = [
   { key: 'quotes', label: 'הצעות מחיר', icon: 'quote', href: '#/quotes', ready: true },
   { key: 'orders', label: 'הזמנות', icon: 'box', href: '#/orders', ready: true },
   { key: 'comms', label: 'תקשורת', icon: 'chat', href: '#/comms', ready: true },
+  { key: 'whatsapp', label: 'שיחות WhatsApp', icon: 'wa', href: '#/whatsapp', ready: true },
   { key: 'finance', label: 'כספים', icon: 'coin', href: '#/finance', ready: true },
   { key: 'shipments', label: 'שילוח', icon: 'ship', href: '#/shipments', ready: true },
   { key: 'documents', label: 'מסמכים', icon: 'file', href: '#/documents', ready: true },
@@ -38,6 +39,7 @@ const SEARCHABLE = [
   { coll: 'shipments', label: 'משלוח', status: 'shipments' },
   { coll: 'documents', label: 'מסמך' },
   { coll: 'communications', label: 'תקשורת' },
+  { coll: 'whatsapp_chats', label: 'שיחת WhatsApp' },
 ];
 
 export function navItem(n, cls = 'nav-item') {
@@ -94,7 +96,7 @@ export function mountLayout(root, { store, storageLabel, onQuickTask }) {
       title: 'הוספה מהירה',
       body: h('div', { class: 'quick-grid' },
         h('button', { class: 'btn btn-primary', type: 'button', onclick: () => { m.close(); onQuickTask(); } }, icon('check', 18), 'משימה מהירה'),
-        ...[['#/comms/new', 'תיעוד הודעה'], ['#/customers/new', 'לקוח'], ['#/projects/new', 'פרויקט'], ['#/requests/new', 'בקשת לקוח'], ['#/suppliers/new', 'ספק'], ['#/transactions/new?kind=income', 'הכנסה'], ['#/transactions/new?kind=expense', 'הוצאה']]
+        ...[['#/comms/new', 'תיעוד הודעה'], ['#/whatsapp/import', 'ייבוא שיחת WhatsApp'], ['#/customers/new', 'לקוח'], ['#/projects/new', 'פרויקט'], ['#/requests/new', 'בקשת לקוח'], ['#/suppliers/new', 'ספק'], ['#/transactions/new?kind=income', 'הכנסה'], ['#/transactions/new?kind=expense', 'הוצאה']]
           .map(([href, l]) => h('a', { class: 'btn btn-ghost', href, onclick: () => m.close() }, icon('plus', 16), l))),
     });
   } }, icon('plus', 26));

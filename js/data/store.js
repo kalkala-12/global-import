@@ -73,6 +73,13 @@ export function createStore(adapter, { now = () => new Date().toISOString(), use
       return includeArchived ? all : all.filter((r) => !r.archivedAt);
     },
 
+    /** רשומות לפי שדה אחד (למשל כל המקטעים של שיחה). ב-Firestore זו שאילתה, כדי שלא לטעון את כל האוסף. */
+    async listWhere(collection, field, value, { includeArchived = false } = {}) {
+      assertCollection(collection);
+      const all = adapter.where ? await adapter.where(collection, field, value) : (await adapter.getAll(collection)).filter((r) => r[field] === value);
+      return includeArchived ? all : all.filter((r) => !r.archivedAt);
+    },
+
     async get(collection, id) {
       assertCollection(collection);
       return adapter.get(collection, id);

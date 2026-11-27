@@ -9,7 +9,7 @@ export const COLLECTIONS = [
   'project_suppliers', 'supplier_products', 'supplier_quotes', 'customer_quotes', 'orders', 'order_items',
   'customer_requests', 'approvals', 'tasks', 'communications', 'financial_transactions', 'commissions',
   'shipments', 'shipment_packages', 'documents', 'document_versions', 'activity_logs', 'notifications',
-  'settings', 'exchange_rates', 'product_versions',
+  'settings', 'exchange_rates', 'product_versions', 'whatsapp_chats', 'whatsapp_messages',
 ];
 
 /** מספור עסקי קריא. {Y} = שנה נוכחית */
@@ -195,4 +195,5 @@ export const SEARCH_FIELDS = {
   shipments: ['number', 'trackingNumber', 'forwarderName', 'originPort', 'destPort', 'notes'],
   documents: ['title', 'notes', 'currentFileName'],
   communications: ['content', 'translationHe', 'contactName', 'notes'],
+  whatsapp_chats: ['title', 'participantNames', 'notes'],
 };

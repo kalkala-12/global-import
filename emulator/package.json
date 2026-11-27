@@ -1,0 +1,13 @@
+{
+  "name": "import-system-emulator-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "firebase --config ../firebase.json emulators:exec --project demo-import --only auth,firestore,storage \"node --test emulator.spec.mjs\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^3.0.0",
+    "firebase": "10.12.4",
+    "firebase-tools": "^15.0.0"
+  }
+}

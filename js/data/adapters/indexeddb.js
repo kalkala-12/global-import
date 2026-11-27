@@ -5,7 +5,7 @@
 import { COLLECTIONS } from '../schema.js';
 
 const DB_NAME = 'import-system';
-const DB_VERSION = 3; // 2: product_versions · 3: _files
+const DB_VERSION = 4; // 2: product_versions · 3: _files · 4: whatsapp_chats, whatsapp_messages
 
 function promisify(req) {
   return new Promise((resolve, reject) => {

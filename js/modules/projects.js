@@ -11,6 +11,7 @@ import { createQuoteFromProject } from './quotes.js';
 import { createOrderFromProject } from './orders.js';
 import { projectDocumentsSection } from './documents.js';
 import { commsTimeline } from './communications.js';
+import { chatsSection } from './whatsapp.js';
 import { shipmentTotals, projectShippingTotals, arrivingSoon, formatKg3 } from '../core/shipping.js';
 import { formatCbm4 } from '../core/cbm.js';
 
@@ -101,7 +102,7 @@ export const projects = makeEntity({
 
   cardActions: (r) => [h('a', { class: 'btn btn-ghost', href: `#/reports/project/${r.id}` }, icon('file', 18), 'דוח / PDF')],
   cardTop: (r) => h('nav', { class: 'chips scroll-x tabs', 'aria-label': 'חלקי הפרויקט' },
-    [['p-finance', 'כספים ועמלה'], ['p-products', 'מוצרים'], ['p-suppliers', 'ספקים'], ['p-quotes', 'הצעות והזמנות'], ['p-requests', 'בקשות לקוח'], ['p-tasks', 'משימות'], ['p-ship', 'שילוח'], ['p-docs', 'מסמכים'], ['p-comms', 'תקשורת'], ['p-history', 'היסטוריה']].map(([id, l]) =>
+    [['p-finance', 'כספים ועמלה'], ['p-products', 'מוצרים'], ['p-suppliers', 'ספקים'], ['p-quotes', 'הצעות והזמנות'], ['p-requests', 'בקשות לקוח'], ['p-tasks', 'משימות'], ['p-ship', 'שילוח'], ['p-docs', 'מסמכים'], ['p-comms', 'תקשורת'], ['p-wa', 'WhatsApp'], ['p-history', 'היסטוריה']].map(([id, l]) =>
       h('button', { class: 'chip', type: 'button', onclick: () => (id === 'p-history' ? document.querySelector('.timeline')?.closest('.card') : document.getElementById(id))?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, l))),
 
   cardSections: async (r, ctx, refs, rerender) => {
@@ -222,6 +223,7 @@ export const projects = makeEntity({
       await shippingSection(store, r),
       await projectDocumentsSection(store, r, rerender),
       Object.assign(await commsTimeline(store, (c) => c.projectId === r.id, `#/comms/new?projectId=${r.id}&return=${ret(r.id)}`), { id: 'p-comms' }),
+      Object.assign(await chatsSection(store, (c) => c.projectId === r.id, `#/whatsapp/import?projectId=${r.id}${r.customerId ? `&customerId=${r.customerId}` : ''}`), { id: 'p-wa' }),
     ];
   },
 });

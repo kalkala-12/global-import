@@ -2,7 +2,7 @@
 
 הקוד לחיבור כבר כתוב. כרגע המערכת עובדת במצב מקומי, כי `js/config.js` מכיל `FIREBASE_CONFIG = null`. ההפעלה לוקחת כ-20 דקות.
 
-> **מה נבדק ומה לא:** ה-Adapter ל-Firestore נבדק מול SDK מדומה (`tests/firestore-adapter.test.js`). בבדיקה הזו עברו יצירה, מספור, ארכיון, כללים עסקיים, קבצים וגיבוי. מול Firebase אמיתי הקוד עוד לא רץ, כי אין גישת רשת בסביבת הפיתוח. **אחרי החיבור צריך להריץ את רשימת הבדיקות בסעיף 6.**
+> **מה נבדק ומה לא:** ה-Adapter וכללי האבטחה נבדקו עם ה-SDK האמיתי של Firebase מול האמולטור הרשמי של Google (`emulator/`, 9 בדיקות): יצירה, מספור מקבילי משני מכשירים, קבצים, גיבוי, הרשאות owner/viewer, חסימת משתמש זר, ואין מחיקה. מה שלא נבדק: פרויקט Firebase אמיתי בענן, וטעינת ה-SDK מה-CDN בדפדפן. **אחרי החיבור צריך להריץ את רשימת הבדיקות בסעיף 6.**
 
 ## 1. יצירת פרויקט Firebase
 
@@ -11,7 +11,7 @@
    - מצב: Production.
    - מיקום מומלץ: `europe-west1`. **אי אפשר לשנות אותו אחר כך.**
 3. **Build → Storage → Get started.** בוחרים את אותו מיקום.
-   - שימו לב: Storage עשוי לדרוש מעבר לתוכנית Blaze. בשימוש של עסק קטן העלות בפועל היא לרוב אפס או קרובה לאפס. כדאי להגדיר התראת תקציב.
+   - שימו לב: בפרויקטים חדשים Storage **דורש** מעבר לתוכנית Blaze (תשלום לפי שימוש, עם כרטיס אשראי). בשימוש של עסק קטן העלות בפועל היא לרוב אפס או קרובה לאפס, כי יש מכסה חינמית. כדאי להגדיר התראת תקציב (למשל 5$) ב-Google Cloud Billing → Budgets.
 4. **Build → Authentication → Get started → Email/Password → Enable.**
 
 ## 2. יצירת המשתמש הראשון
@@ -29,6 +29,7 @@
 
 מעתיקים את התוכן של `firebase/firestore.rules` אל **Firestore → Rules → Publish**.
 מעתיקים את התוכן של `firebase/storage.rules` אל **Storage → Rules → Publish**.
+- כללי ה-Storage בודקים את רשימת `users` שב-Firestore. בפרסום הראשון Firebase יציג חלון שמבקש הרשאה לכך. **לוחצים Grant / אישור.** בלי זה אף אחד לא יוכל להעלות או לפתוח קבצים.
 
 לחלופין, אם Firebase CLI מותקן אצלכם:
 
@@ -41,7 +42,21 @@ firebase deploy --only firestore:rules,storage
 - כתיבה מותרת רק לתפקידים `owner` ו-`staff`.
 - תפקיד `viewer` יכול לקרוא בלבד.
 - אין מחיקה לאף אחד, כי המערכת עובדת עם ארכיון.
-- אי אפשר לדרוס קובץ קיים. כל קובץ חייב להיות קטן מ-25MB.
+- העלאת קבצים רק ל-`owner` ו-`staff`. אי אפשר לדרוס קובץ קיים. כל קובץ חייב להיות קטן מ-25MB.
+
+### 3א. הרשאת הורדת קבצים בדפדפן (CORS) — פעם אחת
+
+הדפדפן לא יורשה להוריד קבצים מ-Storage (תצוגה מקדימה, גיבוי) עד שמגדירים זאת. לא צריך להתקין כלום:
+
+1. נכנסים ל-https://console.cloud.google.com, בוחרים את הפרויקט, ולוחצים על סמל ה-Cloud Shell (`>_`) למעלה מימין.
+2. מדביקים ומריצים (מחליפים את `BUCKET` בשם ה-bucket מ-Storage, למשל `my-import-app.firebasestorage.app`):
+
+```bash
+echo '[{"origin":["*"],"method":["GET"],"maxAgeSeconds":3600}]' > cors.json
+gcloud storage buckets update gs://BUCKET --cors-file=cors.json
+```
+
+ההגדרה הזו מתירה רק קריאה, ורק עם התחברות תקפה (הכללים עדיין חלים). אותו תוכן נמצא גם ב-`firebase/cors.json`.
 
 ## 4. הגדרת ה-config
 
@@ -53,7 +68,7 @@ export const FIREBASE_CONFIG = {
   apiKey: '...',
   authDomain: '....firebaseapp.com',
   projectId: '...',
-  storageBucket: '....appspot.com',
+  storageBucket: '....firebasestorage.app',
   messagingSenderId: '...',
   appId: '...',
 };
@@ -69,7 +84,7 @@ export const FIREBASE_CONFIG = {
    - Publish directory: `.`
 3. אחרי הפריסה: **Firebase → Authentication → Settings → Authorized domains → מוסיפים את הדומיין של Netlify.**
 
-הקובץ `netlify.toml` כבר כולל כותרות אבטחה (CSP) שמתאימות ל-Firebase, ומונע גישה מהאתר לתיקיות `tests` ו-`firebase`.
+הקובץ `netlify.toml` כבר כולל כותרות אבטחה (CSP) שמתאימות ל-Firebase, ומונע גישה מהאתר לתיקיות `tests`, `firebase`, `emulator` ו-`docs`.
 
 ## 6. העברת נתונים ובדיקה אחרי החיבור
 

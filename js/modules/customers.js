@@ -6,6 +6,7 @@ import { section, miniList } from '../ui/entity.js';
 import { isTaskOpen, taskBucket, localToday, REQUEST_FINAL } from '../core/rules.js';
 import { loadAllFinance } from './project-finance.js';
 import { commsTimeline } from './communications.js';
+import { chatsSection } from './whatsapp.js';
 import { formatMinor, sumMinor } from '../core/money.js';
 
 const FIELDS = [
@@ -280,7 +281,8 @@ export async function renderCard(ctx, id) {
         timeline)),
     linkSections,
     await customerFinance(store, id, myProjects),
-    h('div', { class: 'mt' }, await commsTimeline(store, (x) => x.customerId === id || (x.partyType === 'customer' && pIds.has(x.projectId)), `#/comms/new?partyType=customer&customerId=${id}`)));
+    h('div', { class: 'mt' }, await commsTimeline(store, (x) => x.customerId === id || (x.partyType === 'customer' && pIds.has(x.projectId)), `#/comms/new?partyType=customer&customerId=${id}`)),
+    h('div', { class: 'mt' }, await chatsSection(store, (x) => x.customerId === id || (!x.supplierId && pIds.has(x.projectId)), `#/whatsapp/import?customerId=${id}`)));
 }
 
 function describeActivity(a) {
