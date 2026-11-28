@@ -1,4 +1,4 @@
-/** מעטפת המערכת: תפריט צד (מחשב), סרגל תחתון (נייד), חיפוש מרכזי, הוספה מהירה. */
+/** מעטפת המערכת: תפריט צד (מחשב), תפריט נפתח ☰ (נייד), חיפוש מרכזי, הוספה מהירה. */
 import { h, icon, clear } from './dom.js';
 import { statusBadge, modal } from './components.js';
 import { REF_LABEL, ROUTE_OF } from './entity.js';
@@ -25,7 +25,6 @@ export const NAV = [
   { key: 'settings', label: 'הגדרות', icon: 'gear', href: '#/settings', ready: true },
 ];
 
-const MOBILE_NAV = ['start', 'home', 'customers', 'projects', 'tasks'];
 
 /** אוספים שנכללים בחיפוש המרכזי */
 const SEARCHABLE = [
@@ -45,7 +44,7 @@ const SEARCHABLE = [
 
 export function navItem(n, cls = 'nav-item') {
   return n.ready
-    ? h('a', { class: cls, href: n.href, dataset: { key: n.key } }, icon(n.icon), h('span', {}, cls === 'bottom-item' && n.short ? n.short : n.label))
+    ? h('a', { class: cls, href: n.href, dataset: { key: n.key } }, icon(n.icon), h('span', {}, n.label))
     : h('span', { class: `${cls} disabled`, 'aria-disabled': 'true', title: 'ייבנה בשלבים הבאים' },
       icon(n.icon), h('span', {}, n.label), h('em', { class: 'soon' }, 'בקרוב'));
 }
@@ -53,9 +52,18 @@ export function navItem(n, cls = 'nav-item') {
 export function mountLayout(root, { store, storageLabel, onQuickTask }) {
   const view = h('main', { id: 'view', class: 'view', tabindex: '-1' });
 
+  // בטלפון התפריט נפתח מכפתור ☰ בשורת החיפוש, וכל לחיצה על מסך סוגרת אותו
+  const closeNav = () => { document.body.classList.remove('nav-open'); menuBtn.setAttribute('aria-expanded', 'false'); };
+  const openNav = () => { document.body.classList.add('nav-open'); menuBtn.setAttribute('aria-expanded', 'true'); sidebar.querySelector('a.nav-item.active, a.nav-item')?.focus({ preventScroll: true }); };
+  const menuBtn = h('button', { class: 'menu-btn', type: 'button', 'aria-label': 'תפריט', 'aria-expanded': 'false',
+    onclick: () => (document.body.classList.contains('nav-open') ? closeNav() : openNav()) }, icon('menu', 24));
+  const navBackdrop = h('div', { class: 'nav-backdrop', onclick: closeNav });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeNav(); });
+
   const sidebar = h('aside', { class: 'sidebar', 'aria-label': 'תפריט ראשי' },
-    h('div', { class: 'brand' }, h('span', { class: 'brand-mark' }, 'י'), h('span', {}, 'ניהול ייבוא')),
-    h('nav', {}, NAV.map((n) => navItem(n))),
+    h('div', { class: 'brand' }, h('span', { class: 'brand-mark' }, 'י'), h('span', {}, 'ניהול ייבוא'),
+      h('button', { class: 'icon-btn nav-close', type: 'button', 'aria-label': 'סגירת התפריט', onclick: closeNav }, icon('x'))),
+    h('nav', { onclick: (e) => { if (e.target.closest('a')) closeNav(); } }, NAV.map((n) => navItem(n))),
     h('div', { class: 'storage-note' }, storageLabel));
 
   const results = h('div', { class: 'search-results', role: 'listbox', hidden: true });
@@ -83,13 +91,11 @@ export function mountLayout(root, { store, storageLabel, onQuickTask }) {
   document.addEventListener('click', (e) => { if (!e.target.closest('.search')) results.hidden = true; });
 
   const topbar = h('div', { class: 'topbar' },
+    menuBtn,
     h('div', { class: 'search' }, icon('search', 18), searchInput, results),
     h('span', { class: 'mode-chip', title: storageLabel }, storageLabel.includes('Firebase') ? 'מחובר לענן' : 'מצב מקומי'));
   mountBell(topbar, store);
 
-  const bottom = h('nav', { class: 'bottom-nav', 'aria-label': 'ניווט' },
-    MOBILE_NAV.map((k) => navItem(NAV.find((n) => n.key === k), 'bottom-item')),
-    h('a', { class: 'bottom-item', href: '#/more', dataset: { key: 'more' } }, icon('more'), h('span', {}, 'עוד')));
 
   const fab = h('button', { class: 'fab', type: 'button', 'aria-label': 'הוספה מהירה', onclick: () => {
     let m;
@@ -103,11 +109,12 @@ export function mountLayout(root, { store, storageLabel, onQuickTask }) {
     });
   } }, icon('plus', 26));
 
-  clear(root).append(sidebar, h('div', { class: 'main' }, topbar, view), bottom, fab);
+  clear(root).append(sidebar, navBackdrop, h('div', { class: 'main' }, topbar, view), fab);
 
   return {
     view,
     setActive(key) {
+      closeNav();
       root.querySelectorAll('[data-key]').forEach((a) => a.classList.toggle('active', a.dataset.key === key));
       view.focus({ preventScroll: true });
       window.scrollTo(0, 0);
