@@ -14,6 +14,7 @@ import { PROJECT_PHASES } from './projects.js';
 import { saveCustomerFlow, saveSupplierQuoteFlow, saveSupplierOnly, saveProjectUpdate } from '../data/guided.js';
 import { quickAddTask } from './tasks.js';
 import { withoutAutomations } from '../automations.js';
+import { shouldShrink } from '../ui/image-shrink.js';
 
 const ACTIONS = [
   { key: 'order', title: 'לקוח רוצה להזמין משהו', text: 'לקוח חדש או קיים, מה הוא רוצה, ומה עושים הלאה', icon: 'box', flow: orderFlow },
@@ -356,7 +357,7 @@ function productsStep() {
           readAll();
           state.products = state.products.map((p) => ({ ...p, qty: p.qty ? Number(String(p.qty).replace(/[,\s]/g, '')) : null }));
           if (state.products.some((p) => p.qty !== null && !(Number.isInteger(p.qty) && p.qty > 0))) throw new Error('כמות צריכה להיות מספר שלם, למשל 1000');
-          const big = state.products.flatMap((p) => p.files || []).filter((f) => f.size > MAX_PHOTO);
+          const big = state.products.flatMap((p) => p.files || []).filter((f) => f.size > MAX_PHOTO && !shouldShrink(f));
           if (big.length) throw new Error(`הקובץ ${big[0].name} גדול מ-25MB. הסר אותו או הקטן אותו.`);
           if (state.products.some((p) => !p.nameHe && (p.files || []).length)) throw new Error('למוצר עם תמונה חסר שם. כתוב שם קצר, למשל "בקבוק כחול".');
           state.products = state.products.filter((p) => p.nameHe);

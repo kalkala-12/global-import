@@ -27,7 +27,7 @@ const normalizePhone = (v) => normalize(v).replace(/^972/, '0');
  * rules: { [collection]: (next, current) => ({ ok, reason }) } — כללים עסקיים שנאכפים בכל שמירה,
  * כך שגם מסך שנכתב בטעות לא יוכל לעקוף אותם.
  */
-export function createStore(adapter, { now = () => new Date().toISOString(), userId = 'owner', rules = {} } = {}) {
+export function createStore(adapter, { now = () => new Date().toISOString(), userId = 'owner', rules = {}, prepareFile = null } = {}) {
   const check = (collection, next, current) => {
     const r = rules[collection]?.(next, current);
     if (r && !r.ok) throw new Error(r.reason);
@@ -176,6 +176,7 @@ export function createStore(adapter, { now = () => new Date().toISOString(), use
     /** שמירת קובץ (Blob). מחזיר מטא-דאטה לשמירה ברשומה. אין מחיקת קבצים. */
     async saveFile(file, { maxBytes = 25 * 1024 * 1024 } = {}) {
       if (!adapter.putFile) throw new Error('שמירת קבצים אינה נתמכת');
+      if (prepareFile) file = await prepareFile(file); // בדפדפן: כיווץ תמונות (ui/image-shrink.js)
       if (file.size > maxBytes) throw new Error(`הקובץ גדול מדי (${Math.round(file.size / 1048576)}MB). הגבול הוא ${Math.round(maxBytes / 1048576)}MB.`);
       const fileId = newId();
       await adapter.putFile(fileId, file);

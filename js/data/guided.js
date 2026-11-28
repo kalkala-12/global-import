@@ -80,9 +80,10 @@ export async function saveCustomerFlow(store, { customerId = null, customer = {}
       // תמונות שהלקוח שלח: כל קובץ נשמר כמסמך "תמונות מוצר" על המוצר שלו
       for (const f of p.files || []) {
         n++;
-        if (f.size > MAX_FILE) { report.skippedFiles.push(f.name); continue; }
         onProgress(`מעלה תמונות ${n}/${total}…`);
-        const meta = await store.saveFile(f);
+        // תמונה גדולה מכווצת בדרך (saveFile). מה שעדיין גדול מ-25MB מדולג
+        let meta;
+        try { meta = await store.saveFile(f, { maxBytes: MAX_FILE }); } catch { report.skippedFiles.push(f.name); continue; }
         await createDocumentWithVersion(store, { projectId: pid, title: `${p.nameHe} · ${f.name}`, type: 'photo', productId: rec.id, customerId: cid, source: 'customer' }, meta, { label: 'מהלקוח' });
         report.docs++;
       }
