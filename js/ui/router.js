@@ -13,11 +13,16 @@ export function createRouter(routes, onNotFound) {
     }
     return null;
   }
+  let seq = 0;
   async function run() {
     const m = match(location.hash || '#/');
     if (!m) return onNotFound();
+    const my = ++seq;
+    // פס טעינה דק למעלה אם המסך לוקח יותר מרבע שנייה
+    const t = setTimeout(() => document.body.classList.add('is-loading'), 250);
     try { await m.route.render(m.params, m.query); }
-    catch (e) { console.error(e); m.route.onError?.(e); }
+    catch (e) { console.error(e); if (my === seq) m.route.onError?.(e); }
+    finally { clearTimeout(t); if (my === seq) document.body.classList.remove('is-loading'); }
   }
   window.addEventListener('hashchange', run);
   return { run, go: (hash) => { if (location.hash === hash) run(); else location.hash = hash; } };

@@ -98,7 +98,8 @@ async function loadDemo(store) {
 
 export async function renderSettings({ store, view, storageLabel, session }) {
   const demoActive = [];
-  for (const c of DEMO_COLLECTIONS) demoActive.push(...(await store.list(c)).filter((r) => r.isDemo).map((r) => ({ c, r })));
+  const lists = await Promise.all(DEMO_COLLECTIONS.map((c) => store.list(c)));
+  DEMO_COLLECTIONS.forEach((c, i) => demoActive.push(...lists[i].filter((r) => r.isDemo).map((r) => ({ c, r }))));
 
   const exportBtn = h('button', { class: 'btn btn-primary', type: 'button', onclick: async () => {
     const backup = await store.exportAll();

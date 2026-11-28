@@ -56,6 +56,8 @@ export function createFirestoreAdapter(sdk, { db, storage }) {
   return {
     /** נקרא כששינוי הגיע ממכשיר אחר (לא מכתיבה מקומית) */
     onRemoteChange(fn) { remoteListeners.add(fn); return () => remoteListeners.delete(fn); },
+    /** פותח מאזינים לכמה אוספים במקביל (בכניסה), כדי שכל מסך ייפתח מיד */
+    prewarm(collections) { for (const c of collections) watch(c); },
     async getAll(c) {
       const w = await cached(c);
       if (w) return [...w.map.values()];

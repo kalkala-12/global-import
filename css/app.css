@@ -548,3 +548,9 @@ a.mini-main:hover, .mini-list a:hover .mini-main { color: var(--accent); }
 .wi-thumb-file { display: grid; place-items: center; }
 .wi-tile small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 640px) { .wi-row { flex-wrap: wrap; } .wi-row input[type="date"] { width: calc(100% - 30px); margin-inline-start: 30px; } }
+
+/* פס טעינה בזמן מעבר מסך */
+body.is-loading::before { content: ''; position: fixed; top: env(safe-area-inset-top, 0); inset-inline: 0; height: 3px; z-index: 1000;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent); background-size: 50% 100%; background-repeat: no-repeat;
+  animation: loadbar 1s linear infinite; }
+@keyframes loadbar { from { background-position: -50% 0; } to { background-position: 150% 0; } }

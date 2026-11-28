@@ -2,6 +2,7 @@
 import { createStore } from './data/store.js';
 import { createIndexedDbAdapter } from './data/adapters/indexeddb.js';
 import { STORE_RULES } from './data/rules-config.js';
+import { COLLECTIONS } from './data/schema.js';
 import { mountLayout } from './ui/layout.js';
 import { createRouter } from './ui/router.js';
 import { setContent, emptyState } from './ui/components.js';
@@ -61,6 +62,8 @@ async function bootFirebase(root) {
 }
 
 function start(root, adapter, { storageLabel, userId, session = null }) {
+  // Firebase: טוענים את כל האוספים במקביל כבר בכניסה (חוץ מיומן הפעילות והודעות שנשמרו, שגדלים)
+  adapter.prewarm?.(COLLECTIONS.filter((c) => !['activity_logs', 'whatsapp_messages', 'users'].includes(c)));
   const store = createStore(adapter, { rules: STORE_RULES, userId });
   const ctx = { store, storageLabel, session };
   const layout = mountLayout(root, { store, storageLabel, onQuickTask: () => quickAddTask(ctx) });
