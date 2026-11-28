@@ -58,3 +58,19 @@ test('ספק חדש: שיוך לפרויקט, סיכום ביומן, משימה 
   assert.equal(again.linked, false, 'לא משייך פעמיים'); assert.deepEqual(again.filled, ['email']); assert.equal(again.comm, null);
   assert.equal((await store.list('project_suppliers')).length, 1);
 });
+
+test('קליטה חוזרת של אותה שיחה לא שומרת את הקבצים שוב; ניקוי כפולים משאיר את הראשון', async () => {
+  const { saveSupplierIntake } = await import('../js/data/wa-intake.js');
+  const { duplicateDocuments } = await import('../js/data/documents-service.js');
+  const store = fresh();
+  const c = await store.create('customers', { name: 'דני' });
+  const p = await store.create('projects', { name: 'משאפים', customerId: c.id });
+  const r1 = await saveSupplierIntake(store, { supplier: { nameEn: 'Lin' }, projectId: p.id, files: [file('a.jpg'), file('b.jpg')] });
+  const r2 = await saveSupplierIntake(store, { supplierId: r1.supplier.id, projectId: p.id, files: [file('a.jpg'), file('b.jpg'), file('c.jpg')] });
+  assert.equal(r1.docs, 2); assert.equal(r2.docs, 1); assert.equal(r2.alreadyThere, 2);
+  assert.equal((await store.list('documents')).length, 3);
+  // כפולים שנוצרו לפני התיקון
+  const old = await store.create('documents', { projectId: p.id, title: 'a.jpg' });
+  const dups = duplicateDocuments(await store.list('documents'));
+  assert.deepEqual(dups.map((d) => d.id), [old.id]);
+});

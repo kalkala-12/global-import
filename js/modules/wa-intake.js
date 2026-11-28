@@ -303,7 +303,7 @@ async function renderResult(ctx, stage, source) {
       });
       if (source.inboxId) await removeShare(source.inboxId).catch(() => {});
       const parts = [r.created ? 'נוצר לקוח' : (r.filled.length ? 'הלקוח עודכן' : 'הלקוח קיים'),
-        r.project && 'פרויקט', r.requests && `${r.requests} בקשות`, r.tasks && `${r.tasks} משימות`, r.docs && `${r.docs} קבצים`].filter(Boolean);
+        r.project && 'פרויקט', r.requests && `${r.requests} בקשות`, r.tasks && `${r.tasks} משימות`, r.docs && `${r.docs} קבצים`, r.alreadyThere && `${r.alreadyThere} קבצים כבר היו בפרויקט ודולגו`].filter(Boolean);
       toast(`נשמר: ${parts.join(', ')}`);
       location.hash = r.project ? `#/projects/${r.project.id}` : `#/customers/${r.customer.id}`;
     } catch (e) { setContent(errorsEl, h('div', {}, e.message)); saveBtn.disabled = false; setContent(progress); }
@@ -323,7 +323,7 @@ async function renderResult(ctx, stage, source) {
         onProgress: (t) => setContent(progress, t),
       });
       if (source.inboxId) await removeShare(source.inboxId).catch(() => {});
-      const parts = [r.created ? 'נוצר ספק' : (r.filled.length ? 'הספק עודכן' : 'הספק קיים'), r.linked && 'שויך לפרויקט', r.comm && 'סיכום ביומן', r.tasks && `${r.tasks} משימות`, r.docs && `${r.docs} קבצים`].filter(Boolean);
+      const parts = [r.created ? 'נוצר ספק' : (r.filled.length ? 'הספק עודכן' : 'הספק קיים'), r.linked && 'שויך לפרויקט', r.comm && 'סיכום ביומן', r.tasks && `${r.tasks} משימות`, r.docs && `${r.docs} קבצים`, r.alreadyThere && `${r.alreadyThere} קבצים כבר היו בפרויקט ודולגו`].filter(Boolean);
       toast(`נשמר: ${parts.join(', ')}`);
       location.hash = projSel.value ? `#/projects/${projSel.value}` : `#/suppliers/${r.supplier.id}`;
     } catch (e) { setContent(errorsEl, h('div', {}, e.message)); saveBtn.disabled = false; setContent(progress); }

@@ -8,7 +8,7 @@ import { h, icon, fmtDateTime } from '../ui/dom.js';
 import { toast, modal, setContent, confirmDialog } from '../ui/components.js';
 import { makeEntity, section, side, refLink, REF_LABEL } from '../ui/entity.js';
 import { DOC_TYPES } from '../data/schema.js';
-import { guessDocType as guessType, addDocumentVersion, createDocumentWithVersion } from '../data/documents-service.js';
+import { guessDocType as guessType, addDocumentVersion, createDocumentWithVersion, duplicateDocuments } from '../data/documents-service.js';
 
 const typeLabel = (k) => DOC_TYPES.find((t) => t.key === k)?.label || '—';
 const sizeLabel = (b) => (b > 1048576 ? `${(b / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(b / 1024))}KB`);
@@ -175,9 +175,16 @@ export async function projectDocumentsSection(store, project, rerender) {
   const versions = await store.list('document_versions');
   const approvedDocs = new Set(versions.filter((v) => v.approved).map((v) => v.documentId));
   const upload = project.archivedAt ? null : h('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => uploadDialog(store, { projectId: project.id, onDone: rerender }) }, icon('plus', 16), 'העלאת קובץ');
+  const dups = duplicateDocuments(docs);
+  const clean = dups.length && !project.archivedAt ? h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: async () => {
+    if (!(await confirmDialog({ title: 'ניקוי קבצים כפולים', text: `נמצאו ${dups.length} עותקים כפולים (אותו שם קובץ יותר מפעם אחת). להעביר אותם לארכיון? מכל קובץ נשאר העותק הראשון, ושום דבר לא נמחק.`, confirmLabel: 'העברה לארכיון' }))) return;
+    for (const d of dups) await store.archive('documents', d.id, 'עותק כפול');
+    toast(`${dups.length} עותקים כפולים הועברו לארכיון`);
+    rerender?.();
+  } }, `ניקוי כפולים (${dups.length})`) : null;
   return section(`מסמכים (${docs.length})`, docs.length ? h('ul', { class: 'mini-list' }, docs.map((d) => h('li', {}, h('a', { href: `#/documents/${d.id}` },
     h('span', { class: 'mini-main' }, d.title, h('small', { class: 'muted' }, ` · ${typeLabel(d.type)}${d.currentVersionNo ? ` · גרסה ${d.currentVersionNo}` : ''}`)),
     approvedDocs.has(d.id) ? h('span', { class: 'badge badge-success' }, 'יש גרסה מאושרת') : null)))) : h('p', { class: 'muted' }, 'אין מסמכים.'),
-  { actions: upload ? [upload] : [], id: 'p-docs' });
+  { actions: [clean, upload].filter(Boolean), id: 'p-docs' });
 }
 

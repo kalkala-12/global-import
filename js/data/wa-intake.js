@@ -2,7 +2,7 @@
  * שמירת מה שנקלט משיחת WhatsApp: לקוח (חדש או עדכון), פרויקט, בקשות לקוח, משימות ותמונות כמסמכים.
  * השיחה עצמה לא נשמרת. נבדק ב-tests/wa-intake.test.js.
  */
-import { createDocumentWithVersion } from './documents-service.js';
+import { createDocumentWithVersion, existingDocTitles } from './documents-service.js';
 import { mimeOf } from '../core/whatsapp.js';
 import { localToday } from '../core/rules.js';
 
@@ -19,7 +19,7 @@ const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefin
  * @param data.files       [{ name, size, load() → Blob }] — נשמרות כמסמכים בפרויקט
  */
 export async function saveIntake(store, { customerId = null, customer = {}, project = null, requests = [], tasks = [], files = [], summary = '', onProgress = () => {} }) {
-  const report = { customer: null, created: false, filled: [], project: null, requests: 0, tasks: 0, docs: 0, skippedFiles: [] };
+  const report = { customer: null, created: false, filled: [], project: null, requests: 0, tasks: 0, docs: 0, skippedFiles: [], alreadyThere: 0 };
   const fields = pick(customer, CUSTOMER_KEYS);
 
   if (customerId) {
@@ -60,8 +60,11 @@ export async function saveIntake(store, { customerId = null, customer = {}, proj
   if (files.length && !pid) report.skippedFiles = files.map((f) => f.name);
   else {
     let n = 0;
+    // קובץ שכבר נקלט לפרויקט הזה (למשל אותה שיחה פעם שנייה) לא נשמר שוב
+    const have = await existingDocTitles(store, pid);
     for (const f of files) {
       n++;
+      if (have.has(f.title || f.name)) { report.alreadyThere++; continue; }
       if (f.size > MAX_FILE) { report.skippedFiles.push(f.name); continue; }
       onProgress(`שומר קבצים ${n}/${files.length}…`);
       const blob = await f.load();
@@ -69,6 +72,7 @@ export async function saveIntake(store, { customerId = null, customer = {}, proj
       const meta = await store.saveFile(file);
       await createDocumentWithVersion(store, { projectId: pid, title: f.title || f.name, customerId: cid, source: 'whatsapp' }, meta, { label: 'מ-WhatsApp', notes: f.caption || '' });
       report.docs++;
+      have.add(f.title || f.name);
     }
   }
   return report;
@@ -81,7 +85,7 @@ const SUPPLIER_FIELDS = ['nameEn', 'nameZh', 'phone', 'whatsapp', 'wechat', 'ema
  * משימות, וקבצים כמסמכים בפרויקט. השיחה עצמה לא נשמרת.
  */
 export async function saveSupplierIntake(store, { supplierId = null, supplier = {}, contactName = '', projectId = null, summaryText = '', tasks = [], files = [], onProgress = () => {} }) {
-  const report = { supplier: null, created: false, filled: [], linked: false, comm: null, tasks: 0, docs: 0, skippedFiles: [] };
+  const report = { supplier: null, created: false, filled: [], linked: false, comm: null, tasks: 0, docs: 0, skippedFiles: [], alreadyThere: 0 };
   const fields = pick(supplier, SUPPLIER_FIELDS);
   if (supplierId) {
     const cur = await store.get('suppliers', supplierId);
@@ -116,8 +120,11 @@ export async function saveSupplierIntake(store, { supplierId = null, supplier = 
   if (files.length && !project) report.skippedFiles = files.map((f) => f.name);
   else {
     let n = 0;
+    // קובץ שכבר נקלט לפרויקט הזה (למשל אותה שיחה פעם שנייה) לא נשמר שוב
+    const have = await existingDocTitles(store, project.id);
     for (const f of files) {
       n++;
+      if (have.has(f.title || f.name)) { report.alreadyThere++; continue; }
       if (f.size > MAX_FILE) { report.skippedFiles.push(f.name); continue; }
       onProgress(`שומר קבצים ${n}/${files.length}…`);
       const blob = await f.load();
@@ -125,6 +132,7 @@ export async function saveSupplierIntake(store, { supplierId = null, supplier = 
       const meta = await store.saveFile(file);
       await createDocumentWithVersion(store, { projectId: project.id, title: f.title || f.name, supplierId: sid, source: 'whatsapp' }, meta, { label: 'מ-WhatsApp', notes: f.caption || '' });
       report.docs++;
+      have.add(f.title || f.name);
     }
   }
   return report;
