@@ -8,7 +8,7 @@ import { h, icon, fmtDateTime } from '../ui/dom.js';
 import { toast, modal, setContent, confirmDialog } from '../ui/components.js';
 import { makeEntity, section, side, refLink, REF_LABEL } from '../ui/entity.js';
 import { DOC_TYPES } from '../data/schema.js';
-import { guessDocType as guessType, addDocumentVersion, createDocumentWithVersion } from '../data/documents-service.js';
+import { guessDocType as guessType, addDocumentVersion, createDocumentWithVersion, duplicateDocuments } from '../data/documents-service.js';
 
 const typeLabel = (k) => DOC_TYPES.find((t) => t.key === k)?.label || '—';
 const sizeLabel = (b) => (b > 1048576 ? `${(b / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(b / 1024))}KB`);
@@ -175,9 +175,63 @@ export async function projectDocumentsSection(store, project, rerender) {
   const versions = await store.list('document_versions');
   const approvedDocs = new Set(versions.filter((v) => v.approved).map((v) => v.documentId));
   const upload = project.archivedAt ? null : h('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => uploadDialog(store, { projectId: project.id, onDone: rerender }) }, icon('plus', 16), 'העלאת קובץ');
+  const dups = duplicateDocuments(docs);
+  const clean = dups.length && !project.archivedAt ? h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: async () => {
+    if (!(await confirmDialog({ title: 'ניקוי קבצים כפולים', text: `נמצאו ${dups.length} עותקים כפולים (אותו שם קובץ יותר מפעם אחת). להעביר אותם לארכיון? מכל קובץ נשאר העותק הראשון, ושום דבר לא נמחק.`, confirmLabel: 'העברה לארכיון' }))) return;
+    for (const d of dups) await store.archive('documents', d.id, 'עותק כפול');
+    toast(`${dups.length} עותקים כפולים הועברו לארכיון`);
+    rerender?.();
+  } }, `ניקוי כפולים (${dups.length})`) : null;
   return section(`מסמכים (${docs.length})`, docs.length ? h('ul', { class: 'mini-list' }, docs.map((d) => h('li', {}, h('a', { href: `#/documents/${d.id}` },
     h('span', { class: 'mini-main' }, d.title, h('small', { class: 'muted' }, ` · ${typeLabel(d.type)}${d.currentVersionNo ? ` · גרסה ${d.currentVersionNo}` : ''}`)),
     approvedDocs.has(d.id) ? h('span', { class: 'badge badge-success' }, 'יש גרסה מאושרת') : null)))) : h('p', { class: 'muted' }, 'אין מסמכים.'),
-  { actions: upload ? [upload] : [], id: 'p-docs' });
+  { actions: [clean, upload].filter(Boolean), id: 'p-docs' });
 }
 
+
+/* ---------- תמונות וקבצים של ספק / לקוח (בכרטיס שלו) ---------- */
+const galleryUrls = new Set();
+window.addEventListener('hashchange', () => { for (const u of galleryUrls) URL.revokeObjectURL(u); galleryUrls.clear(); });
+
+/**
+ * כל הקבצים שנשמרו עם הספק או הלקוח (מקליטת WhatsApp, מהעלאה, ממסך "מה עושים היום?"), מכל הפרויקטים.
+ * תמונות מוצגות כגלריה. כל תמונה נטענת רק כשהיא נכנסת למסך, כדי לא להוריד 77 תמונות בבת אחת.
+ */
+export async function partyFilesSection(store, { field, id, title = 'תמונות וקבצים' }) {
+  const [docs, versions, projects] = await Promise.all([store.list('documents'), store.list('document_versions'), store.list('projects')]);
+  const mine = docs.filter((d) => d[field] === id).sort((a, b) => ((a.lastUploadAt || a.createdAt) < (b.lastUploadAt || b.createdAt) ? 1 : -1));
+  if (!mine.length) return section(`${title} (0)`, h('p', { class: 'muted' }, 'עדיין לא נשמרו קבצים. הם נכנסים לכאן מ"קליטה מ-WhatsApp", או כשמעלים קובץ לפרויקט ובוחרים את הספק.'));
+  const latest = new Map();
+  for (const v of versions) {
+    const cur = latest.get(v.documentId);
+    if (!cur || v.versionNo > cur.versionNo) latest.set(v.documentId, v);
+  }
+  const pName = new Map(projects.map((p) => [p.id, p.name]));
+  const isImg = (v) => v && (/^image\//.test(v.mime || '') || /\.(jpe?g|png|webp|gif|heic)$/i.test(v.fileName || ''));
+  const photos = mine.filter((d) => isImg(latest.get(d.id)));
+  const others = mine.filter((d) => !isImg(latest.get(d.id)));
+
+  const io = 'IntersectionObserver' in window ? new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      io.unobserve(e.target);
+      const v = latest.get(e.target.dataset.doc);
+      store.getFile(v.fileId).then((blob) => {
+        if (!blob) return;
+        const u = URL.createObjectURL(blob); galleryUrls.add(u);
+        e.target.append(h('img', { src: u, alt: '', loading: 'lazy' }));
+      }).catch(() => {});
+    }
+  }, { rootMargin: '200px' }) : null;
+
+  const grid = h('div', { class: 'gallery' }, photos.map((d) => {
+    const tile = h('a', { class: 'gallery-item', href: `#/documents/${d.id}`, title: d.title, dataset: { doc: d.id } },
+      h('span', { class: 'gallery-cap' }, pName.get(d.projectId) || ''));
+    if (io) io.observe(tile); else tile.dataset.lazy = '1';
+    return tile;
+  }));
+  return section(`${title} (${mine.length})`, h('div', {},
+    photos.length ? grid : null,
+    others.length ? h('ul', { class: 'mini-list mt' }, others.map((d) => h('li', {}, h('a', { href: `#/documents/${d.id}` },
+      h('span', { class: 'mini-main' }, d.title, h('small', { class: 'muted' }, ` · ${typeLabel(d.type)}${pName.get(d.projectId) ? ` · ${pName.get(d.projectId)}` : ''}`)))))) : null));
+}
