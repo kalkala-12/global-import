@@ -101,3 +101,12 @@ test('גיבוי ושחזור — רק למערכת ריקה', async () => {
   const next = await t.create('customers', { name: 'ב' });
   assert.equal(next.number, 'C-0002'); // המונה שוחזר
 });
+
+test('saveFile מעביר את הקובץ דרך prepareFile (כיווץ תמונות) לפני בדיקת הגודל', async () => {
+  const { createStore } = await import('../js/data/store.js');
+  const { createMemoryAdapter } = await import('../js/data/adapters/memory.js');
+  const big = new File(['x'.repeat(100)], 'big.jpg', { type: 'image/jpeg' });
+  const store = createStore(createMemoryAdapter(), { prepareFile: async () => new File(['y'], 'big.jpg', { type: 'image/jpeg' }) });
+  const meta = await store.saveFile(big, { maxBytes: 10 });
+  assert.equal(meta.size, 1);
+});
