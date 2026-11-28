@@ -99,3 +99,24 @@ test('זיהוי כוונה מטקסט חופשי', () => {
   assert.equal(matchIntents('לקוח חדש')[0], 'customer');
   assert.deepEqual(matchIntents(''), []);
 });
+
+test('תמונות שהלקוח שלח נשמרות כמסמך "תמונות מוצר" על המוצר הנכון; קובץ גדול מדי מדולג', async () => {
+  const store = fresh();
+  const img = (name, size = 3) => { const f = new File(['abc'], name, { type: 'image/jpeg' }); if (size !== 3) Object.defineProperty(f, 'size', { value: size }); return f; };
+  const steps = [];
+  const r = await saveCustomerFlow(store, {
+    customer: { name: 'דני' }, project: { name: '10 מוצרים' },
+    products: [{ nameHe: 'מוצר 1', qty: 1000, files: [img('a.jpg')] }, { nameHe: 'מוצר 2', qty: 1000, files: [img('b.jpg'), img('huge.jpg', 30 * 1024 * 1024)] }],
+    onProgress: (t) => steps.push(t),
+  });
+  assert.equal(r.docs, 2); assert.deepEqual(r.skippedFiles, ['huge.jpg']);
+  const [p1, p2] = r.products;
+  const docs = await store.list('documents');
+  assert.equal(docs.length, 2);
+  assert.ok(docs.every((d) => d.type === 'photo' && d.projectId === r.project.id && d.customerId === r.customer.id));
+  assert.equal(docs.find((d) => d.title.includes('a.jpg')).productId, p1.id);
+  assert.equal(docs.find((d) => d.title.includes('b.jpg')).productId, p2.id);
+  assert.equal((await store.list('document_versions')).length, 2);
+  assert.ok(steps.length >= 2);
+  assert.equal(p1.files, undefined, 'הקבצים לא נשמרים בתוך רשומת המוצר');
+});

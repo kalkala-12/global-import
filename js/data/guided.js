@@ -4,6 +4,9 @@
  * נבדק ב-tests/guided.test.js.
  */
 import { localToday, specSnapshot } from '../core/rules.js';
+import { createDocumentWithVersion } from './documents-service.js';
+
+const MAX_FILE = 25 * 1024 * 1024;
 
 const CUSTOMER_KEYS = ['name', 'businessName', 'contactName', 'phone', 'whatsapp', 'email', 'city', 'address', 'companyId', 'source', 'type', 'notes'];
 const SUPPLIER_KEYS = ['nameEn', 'nameZh', 'kind', 'phone', 'wechat', 'email', 'city', 'province', 'alibabaUrl', 'categories', 'notes'];
@@ -46,8 +49,8 @@ async function createProduct(store, projectId, p) {
  * @param data.summary     סיכום השיחה → יומן תקשורת
  * @param data.channel     phone / whatsapp / meeting ...
  */
-export async function saveCustomerFlow(store, { customerId = null, customer = {}, projectId = null, project = null, products = [], requests = [], tasks = [], summary = '', channel = 'phone' }) {
-  const report = { customer: null, customerCreated: false, project: null, projectCreated: false, products: [], requests: 0, tasks: 0, comm: null };
+export async function saveCustomerFlow(store, { customerId = null, customer = {}, projectId = null, project = null, products = [], requests = [], tasks = [], summary = '', channel = 'phone', onProgress = () => {} }) {
+  const report = { customer: null, customerCreated: false, project: null, projectCreated: false, products: [], requests: 0, tasks: 0, comm: null, docs: 0, skippedFiles: [] };
   report.customer = await upsertCustomer(store, customerId, customer, report);
   const cid = report.customer.id;
 
@@ -68,7 +71,22 @@ export async function saveCustomerFlow(store, { customerId = null, customer = {}
   const pid = report.project?.id || null;
 
   if (pid) {
-    for (const p of products) if (p.nameHe) report.products.push(await createProduct(store, pid, p));
+    const total = products.reduce((n, p) => n + (p.nameHe ? (p.files || []).length : 0), 0);
+    let n = 0;
+    for (const p of products) {
+      if (!p.nameHe) continue;
+      const rec = await createProduct(store, pid, p);
+      report.products.push(rec);
+      // תמונות שהלקוח שלח: כל קובץ נשמר כמסמך "תמונות מוצר" על המוצר שלו
+      for (const f of p.files || []) {
+        n++;
+        if (f.size > MAX_FILE) { report.skippedFiles.push(f.name); continue; }
+        onProgress(`מעלה תמונות ${n}/${total}…`);
+        const meta = await store.saveFile(f);
+        await createDocumentWithVersion(store, { projectId: pid, title: `${p.nameHe} · ${f.name}`, type: 'photo', productId: rec.id, customerId: cid, source: 'customer' }, meta, { label: 'מהלקוח' });
+        report.docs++;
+      }
+    }
     for (const r of requests) {
       if (!r.title) continue;
       await store.create('customer_requests', {
