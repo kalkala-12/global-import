@@ -67,3 +67,44 @@ test('Firestore adapter: listWhere משתמש בשאילתה (query/where) כש�
   assert.equal(rows.length, 1);
   assert.deepEqual(queried, { field: 'chatId', op: '==', value: 'a' });
 });
+
+/** SDK מדומה עם onSnapshot: מטמון ראשון ואז שרת, ושינויים מרחוק */
+function liveSdk({ cacheEmptyFirst = false } = {}) {
+  const base = fakeSdk();
+  const subs = [];
+  let reads = 0;
+  const docsOf = (c) => [...base.data.entries()].filter(([k]) => k.startsWith(c + '/')).map(([k, v]) => ({ id: k.split('/')[1], data: () => structuredClone(v) }));
+  const sdk = {
+    ...base.sdk,
+    getDocs: async (q) => { reads++; return base.sdk.getDocs(q); },
+    query: (r, w) => ({ ...r, w }), where: (field, op, value) => ({ field, value }),
+    onSnapshot: (ref, opts, next) => {
+      const s = { c: ref.c, next }; subs.push(s);
+      const all = docsOf(ref.c).map((d) => ({ type: 'added', doc: d }));
+      if (cacheEmptyFirst) {
+        queueMicrotask(() => next({ docChanges: () => [], empty: true, metadata: { fromCache: true } }));
+        setTimeout(() => next({ docChanges: () => all, empty: !all.length, metadata: { fromCache: false } }), 5);
+      } else queueMicrotask(() => next({ docChanges: () => all, empty: !all.length, metadata: { fromCache: true } }));
+      return () => {};
+    },
+  };
+  const remote = (c, id, v) => { base.data.set(`${c}/${id}`, v); for (const s of subs.filter((x) => x.c === c)) s.next({ docChanges: () => [{ type: 'modified', doc: { id, data: () => v } }], empty: false, metadata: { fromCache: false, hasPendingWrites: false } }); };
+  return { sdk, data: base.data, remote, reads: () => reads };
+}
+
+test('מראה חיה: קריאה אחת לאוסף, מטמון ריק מחכה לשרת, ושינוי מרחוק מתעדכן ומודיע', async () => {
+  const L = liveSdk({ cacheEmptyFirst: true });
+  L.data.set('suppliers/s1', { id: 's1', nameEn: 'Lin' });
+  const ad = createFirestoreAdapter(L.sdk, { db: {}, storage: {} });
+  assert.deepEqual((await ad.getAll('suppliers')).map((r) => r.id), ['s1'], 'לא מחזיר רשימה ריקה מהמטמון');
+  const heard = [];
+  ad.onRemoteChange((c) => heard.push(c));
+  L.remote('suppliers', 's2', { id: 's2', nameEn: 'Wang' });
+  assert.equal((await ad.getAll('suppliers')).length, 2);
+  assert.equal((await ad.get('suppliers', 's2')).nameEn, 'Wang');
+  assert.deepEqual(await ad.where('suppliers', 'nameEn', 'Lin').then((r) => r.map((x) => x.id)), ['s1']);
+  assert.deepEqual(heard, ['suppliers']);
+  await ad.put('suppliers', { id: 's3', nameEn: 'New' });
+  assert.equal((await ad.getAll('suppliers')).length, 3, 'כתיבה מקומית מופיעה מיד');
+  assert.equal(L.reads(), 0, 'אין קריאות getDocs חוזרות');
+});

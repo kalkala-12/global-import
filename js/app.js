@@ -120,7 +120,13 @@ function start(root, adapter, { storageLabel, userId, session = null }) {
   ], () => setContent(layout.view, emptyState('הדף לא נמצא', null, h('a', { class: 'btn btn-ghost', href: '#/' }, 'למסך הבית'))));
   ctx.router = router;
   ctx.refreshView = () => router.run();
-  installAutomations(store, () => { if (!document.querySelector('.modal-backdrop') && !document.body.classList.contains('is-form')) router.run(); });
+  const quietRefresh = () => { if (!document.querySelector('.modal-backdrop') && !document.body.classList.contains('is-form')) router.run(); };
+  installAutomations(store, quietRefresh);
+  // שינוי ממכשיר אחר (Firebase): מרעננים את המסך הפתוח, אחד לכל שנייה לכל היותר
+  if (adapter.onRemoteChange) {
+    let t = null;
+    adapter.onRemoteChange(() => { clearTimeout(t); t = setTimeout(quietRefresh, 1000); });
+  }
   // שיתוף מהטלפון שהגיע לפני שה-Service Worker הותקן (ראו netlify.toml)
   if (new URLSearchParams(location.search).get('share') === 'nosw') {
     history.replaceState(null, '', `${location.pathname}#/whatsapp/share?nosw=1`);
