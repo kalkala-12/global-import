@@ -100,13 +100,18 @@ function runWizard(ctx, { title, steps, state = {}, onSave }) {
       try {
         await ui.collect?.();
         // המסלול כבר שאל "מה הלאה?", אז האוטומציות לא קופצות עם אותן שאלות שוב
-        if (isLast) { const done = await withoutAutomations(() => onSave(state)); showDone(ctx, title, done); return; }
+        if (isLast) {
+          next.textContent = 'שומר…';
+          state._progress = (t) => { next.textContent = t; };
+          const done = await withoutAutomations(() => onSave(state)); showDone(ctx, title, done); return;
+        }
         const after = visible();
         current = after[after.indexOf(current) + 1];
         draw();
       } catch (err) {
         errorsEl.textContent = err.message || String(err);
         next.disabled = false;
+        next.textContent = isLast ? 'שמירה' : 'המשך';
       }
     } },
       h('div', { class: 'wiz-q' }, h('span', { class: 'wiz-num' }, String(idx + 1)), h('div', {}, h('h2', {}, current.title), current.hint ? h('p', { class: 'muted small' }, current.hint) : null)),
@@ -124,6 +129,7 @@ function runWizard(ctx, { title, steps, state = {}, onSave }) {
 }
 
 function showDone(ctx, title, { lines, links, next = [] }) {
+  next = next.filter(Boolean);
   toast('נשמר');
   setContent(ctx.view,
     pageHeader(title, { back: '#/start' }),
@@ -243,35 +249,118 @@ const PRODUCT_FIELDS = [
   { name: 'customizations', label: 'לוגו / הדפסה / התאמות', full: true },
 ];
 
+const MAX_PHOTO = 25 * 1024 * 1024;
+const photoUrls = new Set();
+const photoUrl = (f) => { const u = URL.createObjectURL(f); photoUrls.add(u); return u; };
+window.addEventListener('hashchange', () => { for (const u of photoUrls) URL.revokeObjectURL(u); photoUrls.clear(); });
+const isImage = (f) => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|gif)$/i.test(f.name);
+
+const PRODUCT_MAIN = PRODUCT_FIELDS.slice(0, 3);
+const PRODUCT_EXTRA = PRODUCT_FIELDS.slice(3);
+
 function productsStep() {
   return {
     title: 'מה הוא רוצה?',
-    hint: 'כל מה שאתה יודע עכשיו. אם הוא רוצה כמה מוצרים, לחץ "מוצר נוסף".',
+    hint: 'שלח לך תמונות? "העלאת תמונות" מעלה כמה בבת אחת, ואז אתה בוחר לאיזה מוצר כל תמונה שייכת (גם 2 תמונות לאותו מוצר).',
     render(state) {
-      if (!state.products?.length) state.products = [{ unit: 'pcs' }];
+      if (!state.products?.length) state.products = [{ unit: 'pcs', files: [] }];
       const box = h('div', {});
       let blocks = [];
-      const readAll = () => blocks.forEach((b, i) => { state.products[i] = readForm(b); });
+      let pending = null; // תמונות שהועלו וממתינות לשיוך
+      const readAll = () => blocks.forEach((b, i) => { state.products[i] = { ...readForm(b), files: state.products[i].files || [] }; });
+      const isEmpty = (p) => !p.nameHe && !(p.files || []).length;
+      const thumb = (f) => (isImage(f) ? h('img', { src: photoUrl(f), alt: f.name }) : h('span', { class: 'photo-file' }, icon('file', 22), h('small', {}, f.name)));
+
+      const filePicker = (label, { onFiles, cls = 'btn btn-ghost btn-sm', ic = 'file' }) => {
+        const input = h('input', { type: 'file', accept: 'image/*,application/pdf', multiple: true, class: 'visually-hidden' });
+        input.addEventListener('change', () => { const fs = [...(input.files || [])]; input.value = ''; if (fs.length) onFiles(fs); });
+        return h('label', { class: cls }, icon(ic, 16), label, input);
+      };
+
+      const photosOf = (p, i) => h('div', { class: 'photo-row' },
+        (p.files || []).map((f, j) => h('div', { class: 'photo' }, thumb(f),
+          h('button', { class: 'photo-x', type: 'button', 'aria-label': 'הסרת הקובץ', onclick: () => { readAll(); state.products[i].files.splice(j, 1); draw(); } }, icon('x', 14)))),
+        filePicker((p.files || []).length ? 'עוד תמונה' : 'תמונה', { onFiles: (fs) => { readAll(); state.products[i].files = [...(state.products[i].files || []), ...fs]; draw(); } }));
+
+      /** שיוך תמונות: לכל תמונה בוחרים מוצר. מספרים מעבר למוצרים הקיימים = מוצרים חדשים */
+      const sorter = () => {
+        const existing = state.products.filter((p) => !isEmpty(p));
+        const nExisting = existing.length;
+        const maxN = nExisting + pending.files.length;
+        const optionLabel = (n) => (n < nExisting ? `${n + 1}. ${existing[n].nameHe || 'מוצר ' + (n + 1)}` : `מוצר חדש ${n - nExisting + 1}`);
+        const preset = (fn) => { pending.target = pending.files.map((_, k) => fn(k)); draw(); };
+        return h('section', { class: 'sorter' },
+          h('div', { class: 'card-head' }, h('strong', {}, `${pending.files.length} תמונות: לאיזה מוצר כל אחת שייכת?`)),
+          h('div', { class: 'chips scroll-x' },
+            h('button', { class: 'chip', type: 'button', onclick: () => preset((k) => nExisting + k) }, 'כל תמונה מוצר נפרד'),
+            h('button', { class: 'chip', type: 'button', onclick: () => preset((k) => nExisting + Math.floor(k / 2)) }, 'כל 2 תמונות ברצף = מוצר'),
+            h('button', { class: 'chip', type: 'button', onclick: () => preset((k) => nExisting + Math.floor(k / 3)) }, 'כל 3 ברצף = מוצר'),
+            h('button', { class: 'chip', type: 'button', onclick: () => preset(() => nExisting) }, 'הכול מוצר אחד')),
+          h('div', { class: 'sorter-grid' }, pending.files.map((f, k) => {
+            const sel = h('select', { 'aria-label': `תמונה ${k + 1} שייכת ל` },
+              Array.from({ length: maxN }, (_, n) => h('option', { value: String(n), selected: pending.target[k] === n || null }, optionLabel(n))));
+            sel.addEventListener('change', () => { pending.target[k] = Number(sel.value); });
+            return h('div', { class: 'sorter-item' }, h('div', { class: 'photo big' }, thumb(f), h('span', { class: 'photo-num' }, String(k + 1))), sel);
+          })),
+          h('div', { class: 'card-actions mt' },
+            h('button', { class: 'btn btn-primary', type: 'button', onclick: () => {
+              // מוצרים חדשים מקבלים מספרים רצופים לפי הסדר שבו הופיעו
+              const kept = existing;
+              const newMap = new Map();
+              const first = kept[0] || state.products[0] || {};
+              pending.files.forEach((f, k) => {
+                const t = pending.target[k];
+                if (t < nExisting) { kept[t].files = [...(kept[t].files || []), f]; return; }
+                if (!newMap.has(t)) {
+                  const prod = { nameHe: `מוצר ${kept.length + newMap.size + 1}`, qty: first.qty || '', unit: first.unit || 'pcs', files: [] };
+                  newMap.set(t, prod);
+                }
+                newMap.get(t).files.push(f);
+              });
+              state.products = [...kept, ...newMap.values()];
+              if (!state.products.length) state.products = [{ unit: 'pcs', files: [] }];
+              const added = newMap.size;
+              pending = null;
+              draw();
+              toast(added ? `נוספו ${added} מוצרים חדשים. כתוב להם שם קצר.` : 'התמונות שויכו');
+            } }, 'אישור השיוך'),
+            h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => { pending = null; draw(); } }, 'ביטול')));
+      };
+
       const draw = () => {
         clear(box);
+        if (pending) { box.append(sorter()); box.scrollIntoView({ block: 'start' }); return; }
         blocks = state.products.map((p, i) => {
-          const b = h('div', { class: 'product-block' },
-            state.products.length > 1 ? h('div', { class: 'card-head' }, h('strong', {}, `מוצר ${i + 1}`),
-              h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => { readAll(); state.products.splice(i, 1); draw(); } }, 'הסרה')) : null,
-            formFields(PRODUCT_FIELDS, p));
-          return b;
+          const hasExtra = PRODUCT_EXTRA.some((f) => p[f.name]);
+          return h('div', { class: 'product-block' },
+            h('div', { class: 'card-head' }, h('strong', {}, state.products.length > 1 ? `מוצר ${i + 1}` : 'המוצר'),
+              state.products.length > 1 ? h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => { readAll(); state.products.splice(i, 1); draw(); } }, 'הסרה') : null),
+            photosOf(p, i),
+            formFields(PRODUCT_MAIN, p),
+            h('details', { class: 'more-filters mt', open: hasExtra || null }, h('summary', {}, 'עוד פרטים: צבע, מידות, חומר, אריזה, לוגו'), formFields(PRODUCT_EXTRA, p)));
         });
-        box.append(...blocks, h('button', { class: 'btn btn-soft', type: 'button', onclick: () => { readAll(); state.products.push({ unit: 'pcs' }); draw(); } }, icon('plus', 16), 'מוצר נוסף'));
+        box.append(...blocks, h('div', { class: 'card-actions' },
+          h('button', { class: 'btn btn-soft', type: 'button', onclick: () => { readAll(); state.products.push({ unit: state.products[0]?.unit || 'pcs', qty: state.products[0]?.qty || '', files: [] }); draw(); } }, icon('plus', 16), 'מוצר נוסף'),
+          filePicker('העלאת תמונות (כמה בבת אחת)', { cls: 'btn btn-soft', onFiles: (fs) => {
+            readAll();
+            const nExisting = state.products.filter((p) => !isEmpty(p)).length;
+            pending = { files: fs, target: fs.map((_, k) => nExisting + k) };
+            draw();
+          } })));
       };
       draw();
       return {
         node: box,
         collect() {
+          if (pending) throw new Error('קודם אשר את שיוך התמונות (או בטל).');
           readAll();
           state.products = state.products.map((p) => ({ ...p, qty: p.qty ? Number(String(p.qty).replace(/[,\s]/g, '')) : null }));
-          if (state.products.some((p) => p.qty !== null && !(Number.isInteger(p.qty) && p.qty > 0))) throw new Error('כמות צריכה להיות מספר שלם, למשל 2000');
+          if (state.products.some((p) => p.qty !== null && !(Number.isInteger(p.qty) && p.qty > 0))) throw new Error('כמות צריכה להיות מספר שלם, למשל 1000');
+          const big = state.products.flatMap((p) => p.files || []).filter((f) => f.size > MAX_PHOTO);
+          if (big.length) throw new Error(`הקובץ ${big[0].name} גדול מ-25MB. הסר אותו או הקטן אותו.`);
+          if (state.products.some((p) => !p.nameHe && (p.files || []).length)) throw new Error('למוצר עם תמונה חסר שם. כתוב שם קצר, למשל "בקבוק כחול".');
           state.products = state.products.filter((p) => p.nameHe);
-          if (!state.products.length) { state.products = [{ unit: 'pcs' }]; throw new Error('כתוב לפחות מוצר אחד'); }
+          if (!state.products.length) { state.products = [{ unit: 'pcs', files: [] }]; throw new Error('כתוב לפחות מוצר אחד'); }
         },
       };
     },
@@ -285,7 +374,7 @@ function projectStep(store) {
     render(state) {
       const box = h('div', {});
       let fieldsEl = null;
-      const suggested = state.products.map((p) => p.nameHe).join(' + ');
+      const suggested = state.products.length > 3 ? `${state.products.length} מוצרים` : state.products.map((p) => p.nameHe).join(' + ');
       if (!state.projectChoice) state.projectChoice = 'new';
       const draw = async () => {
         const open = state.customerId
@@ -390,6 +479,7 @@ function summaryStep(customers, withProject) {
         ['לקוח', customerLabel(state, customers)],
         withProject ? ['פרויקט', state.projectChoice === 'new' ? `חדש: ${state.project?.name}` : 'הוספה לפרויקט קיים'] : null,
         withProject ? ['מוצרים', state.products.map((p) => `${p.nameHe}${p.qty ? ` × ${p.qty.toLocaleString('he-IL')}` : ''}`).join(', ')] : null,
+        withProject && state.products.some((p) => p.files?.length) ? ['תמונות', `${state.products.reduce((n, p) => n + (p.files?.length || 0), 0)} קבצים, כל אחד על המוצר שלו`] : null,
         reqs.length ? ['דרישות', reqs.join(' · ')] : null,
         state.talk?.summary ? ['תיעוד שיחה', state.talk.summary] : null,
         ['משימות', tasks.length ? tasks.map((t) => t.title).join(' · ') : 'אין'],
@@ -414,15 +504,16 @@ async function orderFlow(ctx) {
         products: state.products,
         requests: (state.talk?.requests || '').split('\n').map((s) => s.trim()).filter(Boolean).map((title) => ({ title })),
         tasks: chosenTasks(state), summary: state.talk?.summary || '', channel: state.talk?.channel || 'phone',
+        onProgress: state._progress,
       });
       return {
         lines: [
           `${r.customerCreated ? 'לקוח חדש' : 'לקוח'}: ${REF_LABEL.customers(r.customer)}`,
           `${r.projectCreated ? 'פרויקט חדש' : 'פרויקט'}: ${REF_LABEL.projects(r.project)}`,
-          `${r.products.length} מוצרים`, r.requests ? `${r.requests} בקשות לקוח` : null, r.tasks ? `${r.tasks} משימות` : null, r.comm ? 'תיעוד השיחה ביומן' : null,
+          `${r.products.length} מוצרים`, r.docs ? `${r.docs} תמונות נשמרו במסמכים, כל אחת על המוצר שלה` : null, r.requests ? `${r.requests} בקשות לקוח` : null, r.tasks ? `${r.tasks} משימות` : null, r.comm ? 'תיעוד השיחה ביומן' : null,
         ].filter(Boolean),
         links: [[`#/projects/${r.project.id}`, 'לפרויקט'], [`#/customers/${r.customer.id}`, 'לכרטיס הלקוח']],
-        next: ['כשמגיעה הצעה מספק: "מה עושים היום?" ← "קיבלתי הצעת מחיר מספק".', 'בדף הפרויקט, לשונית "כספים ועמלה": להגדיר שיטת עמלה.'],
+        next: [r.docs ? 'לשלוח לספקים: בדף הפרויקט, לשונית "מסמכים", נמצאות כל התמונות.' : null, 'כשמגיעה הצעה מספק: "מה עושים היום?" ← "קיבלתי הצעת מחיר מספק".', 'בדף הפרויקט, לשונית "כספים ועמלה": להגדיר שיטת עמלה.'],
       };
     },
   });
