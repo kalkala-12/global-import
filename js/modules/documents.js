@@ -188,3 +188,50 @@ export async function projectDocumentsSection(store, project, rerender) {
   { actions: [clean, upload].filter(Boolean), id: 'p-docs' });
 }
 
+
+/* ---------- תמונות וקבצים של ספק / לקוח (בכרטיס שלו) ---------- */
+const galleryUrls = new Set();
+window.addEventListener('hashchange', () => { for (const u of galleryUrls) URL.revokeObjectURL(u); galleryUrls.clear(); });
+
+/**
+ * כל הקבצים שנשמרו עם הספק או הלקוח (מקליטת WhatsApp, מהעלאה, ממסך "מה עושים היום?"), מכל הפרויקטים.
+ * תמונות מוצגות כגלריה. כל תמונה נטענת רק כשהיא נכנסת למסך, כדי לא להוריד 77 תמונות בבת אחת.
+ */
+export async function partyFilesSection(store, { field, id, title = 'תמונות וקבצים' }) {
+  const [docs, versions, projects] = await Promise.all([store.list('documents'), store.list('document_versions'), store.list('projects')]);
+  const mine = docs.filter((d) => d[field] === id).sort((a, b) => ((a.lastUploadAt || a.createdAt) < (b.lastUploadAt || b.createdAt) ? 1 : -1));
+  if (!mine.length) return section(`${title} (0)`, h('p', { class: 'muted' }, 'עדיין לא נשמרו קבצים. הם נכנסים לכאן מ"קליטה מ-WhatsApp", או כשמעלים קובץ לפרויקט ובוחרים את הספק.'));
+  const latest = new Map();
+  for (const v of versions) {
+    const cur = latest.get(v.documentId);
+    if (!cur || v.versionNo > cur.versionNo) latest.set(v.documentId, v);
+  }
+  const pName = new Map(projects.map((p) => [p.id, p.name]));
+  const isImg = (v) => v && (/^image\//.test(v.mime || '') || /\.(jpe?g|png|webp|gif|heic)$/i.test(v.fileName || ''));
+  const photos = mine.filter((d) => isImg(latest.get(d.id)));
+  const others = mine.filter((d) => !isImg(latest.get(d.id)));
+
+  const io = 'IntersectionObserver' in window ? new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      io.unobserve(e.target);
+      const v = latest.get(e.target.dataset.doc);
+      store.getFile(v.fileId).then((blob) => {
+        if (!blob) return;
+        const u = URL.createObjectURL(blob); galleryUrls.add(u);
+        e.target.append(h('img', { src: u, alt: '', loading: 'lazy' }));
+      }).catch(() => {});
+    }
+  }, { rootMargin: '200px' }) : null;
+
+  const grid = h('div', { class: 'gallery' }, photos.map((d) => {
+    const tile = h('a', { class: 'gallery-item', href: `#/documents/${d.id}`, title: d.title, dataset: { doc: d.id } },
+      h('span', { class: 'gallery-cap' }, pName.get(d.projectId) || ''));
+    if (io) io.observe(tile); else tile.dataset.lazy = '1';
+    return tile;
+  }));
+  return section(`${title} (${mine.length})`, h('div', {},
+    photos.length ? grid : null,
+    others.length ? h('ul', { class: 'mini-list mt' }, others.map((d) => h('li', {}, h('a', { href: `#/documents/${d.id}` },
+      h('span', { class: 'mini-main' }, d.title, h('small', { class: 'muted' }, ` · ${typeLabel(d.type)}${pName.get(d.projectId) ? ` · ${pName.get(d.projectId)}` : ''}`)))))) : null));
+}

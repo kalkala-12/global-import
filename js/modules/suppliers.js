@@ -7,6 +7,7 @@ import { CURRENCIES } from '../core/money.js';
 import { ratingAverage } from '../core/rules.js';
 import { commsTimeline } from './communications.js';
 import { chatsSection } from './whatsapp.js';
+import { partyFilesSection } from './documents.js';
 
 const CURRENCY_OPTS = Object.values(CURRENCIES).map((c) => ({ key: c.code, label: `${c.code} · ${c.label}` }));
 const kindLabel = (k) => SUPPLIER_KINDS.find((x) => x.key === k)?.label || '—';
@@ -120,7 +121,9 @@ export const suppliers = makeEntity({
       side(section(`דירוג פנימי${avg ? ` · ★ ${avg}` : ''}`, h('div', {}, ratingGrid, h('p', { class: 'muted small' }, 'הדירוג גלוי לך בלבד.')))),
       section(`פרויקטים (${links.length})`, projectsOfSupplier(links, pById)),
       await commsTimeline(store, (x) => x.supplierId === r.id, `#/comms/new?partyType=supplier&supplierId=${r.id}`),
-      await chatsSection(store, (x) => x.supplierId === r.id, `#/whatsapp/import?supplierId=${r.id}`),
+      await partyFilesSection(store, { field: 'supplierId', id: r.id, title: 'תמונות וקבצים מהספק' }),
+      // שיחות שנשמרו בגרסאות ישנות (לפני שהפסקנו לשמור שיחות) — מוצג רק אם יש
+      ...((await store.list('whatsapp_chats')).some((x) => x.supplierId === r.id) ? [await chatsSection(store, (x) => x.supplierId === r.id, '#/whatsapp')] : []),
     ];
   },
 });
