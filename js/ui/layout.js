@@ -6,6 +6,7 @@ import { mountBell } from '../modules/notifications.js';
 
 /** ready: false → מוצג כ"בקרוב" ואינו לחיץ (אין כפתורים שלא עובדים) */
 export const NAV = [
+  { key: 'start', label: 'מה עושים היום?', short: 'מה עושים', icon: 'chat', href: '#/start', ready: true },
   { key: 'home', label: 'לוח בקרה', icon: 'home', href: '#/', ready: true },
   { key: 'customers', label: 'לקוחות', icon: 'users', href: '#/customers', ready: true },
   { key: 'projects', label: 'פרויקטים', icon: 'folder', href: '#/projects', ready: true },
@@ -24,7 +25,7 @@ export const NAV = [
   { key: 'settings', label: 'הגדרות', icon: 'gear', href: '#/settings', ready: true },
 ];
 
-const MOBILE_NAV = ['home', 'customers', 'projects', 'tasks'];
+const MOBILE_NAV = ['start', 'home', 'customers', 'projects', 'tasks'];
 
 /** אוספים שנכללים בחיפוש המרכזי */
 const SEARCHABLE = [
@@ -44,7 +45,7 @@ const SEARCHABLE = [
 
 export function navItem(n, cls = 'nav-item') {
   return n.ready
-    ? h('a', { class: cls, href: n.href, dataset: { key: n.key } }, icon(n.icon), h('span', {}, n.label))
+    ? h('a', { class: cls, href: n.href, dataset: { key: n.key } }, icon(n.icon), h('span', {}, cls === 'bottom-item' && n.short ? n.short : n.label))
     : h('span', { class: `${cls} disabled`, 'aria-disabled': 'true', title: 'ייבנה בשלבים הבאים' },
       icon(n.icon), h('span', {}, n.label), h('em', { class: 'soon' }, 'בקרוב'));
 }
@@ -95,7 +96,8 @@ export function mountLayout(root, { store, storageLabel, onQuickTask }) {
     m = modal({
       title: 'הוספה מהירה',
       body: h('div', { class: 'quick-grid' },
-        h('button', { class: 'btn btn-primary', type: 'button', onclick: () => { m.close(); onQuickTask(); } }, icon('check', 18), 'משימה מהירה'),
+        h('a', { class: 'btn btn-primary', href: '#/start', onclick: () => m.close() }, icon('chat', 18), 'מה עושים היום? (מודרך)'),
+        h('button', { class: 'btn btn-soft', type: 'button', onclick: () => { m.close(); onQuickTask(); } }, icon('check', 18), 'משימה מהירה'),
         ...[['#/comms/new', 'תיעוד הודעה'], ['#/whatsapp', 'קליטה מ-WhatsApp'], ['#/customers/new', 'לקוח'], ['#/projects/new', 'פרויקט'], ['#/requests/new', 'בקשת לקוח'], ['#/suppliers/new', 'ספק'], ['#/transactions/new?kind=income', 'הכנסה'], ['#/transactions/new?kind=expense', 'הוצאה']]
           .map(([href, l]) => h('a', { class: 'btn btn-ghost', href, onclick: () => m.close() }, icon('plus', 16), l))),
     });

@@ -14,6 +14,7 @@ import { products } from './modules/products.js';
 import { tasks, quickAddTask } from './modules/tasks.js';
 import { requests } from './modules/requests.js';
 import { renderHome } from './modules/home.js';
+import { renderStart, renderStartFlow } from './modules/start.js';
 import { renderSettings } from './modules/settings.js';
 import { renderMore } from './modules/more.js';
 import { supplierQuotes } from './modules/supplier-quotes.js';
@@ -91,6 +92,8 @@ function start(root, adapter, { storageLabel, userId, session = null }) {
 
   const router = createRouter([
     { pattern: '', render: page('home', () => renderHome(ctx)), onError },
+    { pattern: 'start', render: page('start', () => renderStart(ctx)), onError },
+    { pattern: 'start/:flow', render: page('start', ({ flow }) => renderStartFlow(ctx, flow), { form: true }), onError },
     { pattern: 'customers', render: page('customers', (_, q) => customers.renderList(ctx, q)), onError },
     { pattern: 'customers/new', render: page('customers', () => customers.renderForm(ctx), { form: true }), onError },
     { pattern: 'customers/:id', render: page('customers', ({ id }) => customers.renderCard(ctx, id)), onError },
