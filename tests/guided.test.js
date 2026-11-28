@@ -1,0 +1,101 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createStore } from '../js/data/store.js';
+import { createMemoryAdapter } from '../js/data/adapters/memory.js';
+import { STORE_RULES } from '../js/data/rules-config.js';
+import { saveCustomerFlow, saveSupplierQuoteFlow, saveSupplierOnly, saveProjectUpdate } from '../js/data/guided.js';
+import { matchIntents } from '../js/core/intent.js';
+
+const fresh = () => createStore(createMemoryAdapter(), { rules: STORE_RULES });
+
+test('לקוח חדש מזמין: לקוח + פרויקט + 2 מוצרים עם גרסת מפרט + בקשות + משימות + תיעוד', async () => {
+  const store = fresh();
+  const r = await saveCustomerFlow(store, {
+    customer: { name: 'דני כהן', phone: '054-1234567' },
+    project: { name: 'כוסות לאירוע', dueAt: '2027-02-01', urgency: 'high' },
+    products: [{ nameHe: 'כוס נייר', qty: 2000, unit: 'pcs' }, { nameHe: 'מכסה', qty: 500 }, { nameHe: '' }],
+    requests: [{ title: 'לוגו בצבע אחד' }, { title: '' }],
+    tasks: [{ title: 'לבקש הצעות מספקים', dueAt: '2026-11-29' }],
+    summary: 'התקשר, רוצה כוסות', channel: 'phone',
+  });
+  assert.equal(r.customerCreated, true); assert.equal(r.projectCreated, true);
+  const p = await store.get('projects', r.project.id);
+  assert.equal(p.customerId, r.customer.id); assert.equal(p.plannedQty, 2500); assert.equal(p.productType, 'כוס נייר, מכסה'); assert.equal(p.urgency, 'high');
+  const prods = await store.list('products');
+  assert.equal(prods.length, 2); assert.ok(prods.every((x) => x.projectId === p.id));
+  assert.equal((await store.list('product_versions')).length, 2);
+  const reqs = await store.list('customer_requests');
+  assert.equal(reqs.length, 1); assert.equal(reqs[0].projectId, p.id); assert.equal(reqs[0].productId, null);
+  const tasks = await store.list('tasks');
+  assert.equal(tasks.length, 1); assert.equal(tasks[0].projectId, p.id); assert.equal(tasks[0].customerId, r.customer.id);
+  const comms = await store.list('communications');
+  assert.equal(comms.length, 1); assert.equal(comms[0].customerId, r.customer.id); assert.equal(comms[0].projectId, p.id);
+});
+
+test('לקוח קיים, מוצר נוסף לפרויקט קיים: לא נוצר לקוח או פרויקט חדש, ושום ערך לא נדרס', async () => {
+  const store = fresh();
+  const c = await store.create('customers', { name: 'דני', phone: '050-0000000' });
+  const p = await store.create('projects', { name: 'כוסות', customerId: c.id, status: 'sourcing' });
+  const r = await saveCustomerFlow(store, { customerId: c.id, customer: { name: 'שם אחר', email: 'd@x.com' }, projectId: p.id, products: [{ nameHe: 'צלחת', qty: 100 }] });
+  assert.equal(r.customerCreated, false); assert.equal(r.projectCreated, false);
+  assert.equal((await store.list('customers')).length, 1); assert.equal((await store.list('projects')).length, 1);
+  const cc = await store.get('customers', c.id);
+  assert.equal(cc.name, 'דני'); assert.equal(cc.email, 'd@x.com');
+  assert.equal((await store.list('products'))[0].projectId, p.id);
+});
+
+test('פרויקט של לקוח אחר נדחה; לקוח בלי שם נדחה', async () => {
+  const store = fresh();
+  const a = await store.create('customers', { name: 'א' });
+  const b = await store.create('customers', { name: 'ב' });
+  const p = await store.create('projects', { name: 'x', customerId: b.id });
+  await assert.rejects(saveCustomerFlow(store, { customerId: a.id, projectId: p.id, products: [{ nameHe: 'y' }] }), /לקוח אחר/);
+  await assert.rejects(saveCustomerFlow(store, { customer: { phone: '1' } }), /חסר שם/);
+});
+
+test('רק לקוח: בלי פרויקט, משימה מקושרת ללקוח', async () => {
+  const store = fresh();
+  const r = await saveCustomerFlow(store, { customer: { name: 'רותי', source: 'referral' }, tasks: [{ title: 'לחזור ללקוח' }] });
+  assert.equal(r.project, null);
+  assert.equal((await store.list('projects')).length, 0);
+  const [t] = await store.list('tasks');
+  assert.equal(t.customerId, r.customer.id); assert.equal(t.projectId, null);
+  assert.equal((await store.get('customers', r.customer.id)).source, 'referral');
+});
+
+test('הצעה מספק חדש: ספק נוצר, משויך לפרויקט פעם אחת, ההצעה על המוצר, הפרויקט עובר ל"ממתין להצעת מחיר"', async () => {
+  const store = fresh();
+  const c = await store.create('customers', { name: 'דני' });
+  const p = await store.create('projects', { name: 'כוסות', customerId: c.id, status: 'requirements' });
+  const prod = await store.create('products', { nameHe: 'כוס', projectId: p.id, qty: 2000 });
+  const r = await saveSupplierQuoteFlow(store, { supplier: { nameEn: 'Ningbo Cups' }, productId: prod.id, quote: { unitPrice4: 3500, currency: 'USD', qty: 2000, moq: 1000 }, tasks: [{ title: 'עוד הצעות' }] });
+  assert.equal(r.supplierCreated, true); assert.equal(r.linked, true);
+  assert.equal(r.quote.projectId, p.id); assert.equal(r.quote.productId, prod.id); assert.equal(r.quote.status, 'received');
+  assert.equal((await store.get('projects', p.id)).status, 'awaiting_supplier_quote');
+  const again = await saveSupplierQuoteFlow(store, { supplierId: r.supplier.id, productId: prod.id, quote: { unitPrice4: 3400 } });
+  assert.equal(again.linked, false);
+  assert.equal((await store.list('project_suppliers')).length, 1);
+  assert.equal((await store.list('supplier_quotes')).length, 2);
+  await assert.rejects(saveSupplierQuoteFlow(store, { supplierId: r.supplier.id, productId: prod.id, quote: {} }), /מחיר/);
+});
+
+test('ספק בלבד ועדכון פרויקט', async () => {
+  const store = fresh();
+  const c = await store.create('customers', { name: 'דני' });
+  const p = await store.create('projects', { name: 'כוסות', customerId: c.id, status: 'quote_sent' });
+  const s = await saveSupplierOnly(store, { supplier: { nameEn: 'ABC' }, projectId: p.id });
+  assert.equal((await store.list('project_suppliers'))[0].supplierId, s.id);
+  const u = await saveProjectUpdate(store, { projectId: p.id, status: 'approved', note: 'הלקוח אישר בטלפון', task: { title: 'להזמין מהספק', dueAt: '2026-12-01' } });
+  assert.equal(u.statusChanged, true); assert.equal(u.project.status, 'approved');
+  assert.equal(u.comm.projectId, p.id); assert.equal(u.task.customerId, c.id);
+});
+
+test('זיהוי כוונה מטקסט חופשי', () => {
+  assert.equal(matchIntents('דני התקשר, רוצה להזמין 2000 כוסות')[0], 'order');
+  assert.equal(matchIntents('הספק שלח הצעת מחיר מספק על הכוסות')[0], 'supplierQuote');
+  assert.equal(matchIntents('ספק חדש מסין')[0], 'supplier');
+  assert.equal(matchIntents('להזכיר לי מחר')[0], 'task');
+  assert.equal(matchIntents('הלקוח שילם את העמלה')[0], 'money');
+  assert.equal(matchIntents('לקוח חדש')[0], 'customer');
+  assert.deepEqual(matchIntents(''), []);
+});

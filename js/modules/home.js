@@ -91,7 +91,8 @@ export async function renderHome({ store, view }) {
     .sort((a, b) => (a.dueAt > b.dueAt ? 1 : -1)).slice(0, 8);
 
   setContent(view,
-    pageHeader('לוח בקרה', { subtitle: new Intl.DateTimeFormat('he-IL', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()) }),
+    pageHeader('לוח בקרה', { subtitle: new Intl.DateTimeFormat('he-IL', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()),
+      actions: [h('a', { class: 'btn btn-primary', href: '#/start' }, icon('chat', 18), 'מה עושים היום?')] }),
 
     h('section', { class: 'card attention' },
       h('div', { class: 'card-head' }, h('h2', {}, `דורש טיפול${items.length ? ` (${items.length})` : ''}`)),
