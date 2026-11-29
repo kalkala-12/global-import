@@ -1,7 +1,8 @@
 /** מוצרים בתוך תיק, כולל גרסאות מפרט שאינן נדרסות. */
 import { h, icon, fmtDateTime } from '../ui/dom.js';
 import { toast } from '../ui/components.js';
-import { makeEntity, section, side, modalForm, refLink } from '../ui/entity.js';
+import { productSuppliers, linkSupplier, unlinkSupplier } from '../data/product-suppliers.js';
+import { makeEntity, section, side, modalForm, refLink, REF_LABEL } from '../ui/entity.js';
 import { UNITS, SPEC_STAGES } from '../data/schema.js';
 import { specSnapshot, specDiff, nextVersionNo, SPEC_FIELDS } from '../core/rules.js';
 import { quotesComparison } from './supplier-quotes.js';
@@ -95,6 +96,7 @@ export const products = makeEntity({
         list,
         h('p', { class: 'muted small' }, 'כל גרסה היא צילום מלא של המפרט, וגרסאות קודמות לא נדרסות. גם כל עריכה נרשמת בציר הזמן.')),
       { actions: saveBtn ? [saveBtn] : [] })),
+      await suppliersSection(store, r, rerender),
       await commercialInfo(store, r),
       await quotesComparison(store, r, rerender),
     ];
@@ -127,4 +129,42 @@ async function commercialInfo(store, product) {
       d('רווח כולל למוצר', ils(fin?.profitIlsMinor))),
     h('p', { class: 'muted small' }, 'רווח ליחידה = עמלה ליחידה − הוצאות מיוחסות ליחידה. הוצאות משותפות לתיק מחולקות בין המוצרים לפי ',
       pf.project.allocationMethod === 'quantity' ? 'כמות' : 'ערך', '.')));
+}
+
+/** ספקים מתאימים למוצר: משייכים ספק גם בלי מחיר, ומשם מוסיפים לו הצעת מחיר */
+async function suppliersSection(store, product, rerender) {
+  const [links, quotes, suppliers] = await Promise.all([
+    productSuppliers(store, product.id), store.listWhere('supplier_quotes', 'productId', product.id), store.list('suppliers', { includeArchived: true })]);
+  const sById = new Map(suppliers.map((x) => [x.id, x]));
+  const ids = [...new Set([...links.map((l) => l.supplierId), ...quotes.map((q) => q.supplierId)])].filter((x) => sById.has(x));
+  const back = encodeURIComponent(`#/products/${product.id}`);
+  const rows = ids.map((sid) => {
+    const s = sById.get(sid);
+    const link = links.find((l) => l.supplierId === sid);
+    const qs = quotes.filter((q) => q.supplierId === sid && !q.archivedAt).sort((a, b) => a.unitPrice4 - b.unitPrice4);
+    return h('li', { style: 'display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:6px 0' },
+      h('span', {}, h('a', { class: 'link', href: `#/suppliers/${sid}` }, REF_LABEL.suppliers(s)),
+        h('span', { class: 'muted' }, qs.length ? ` · ${formatPrice4(qs[0].unitPrice4, qs[0].currency)} ליח'` : ' · עוד אין מחיר')),
+      h('span', { style: 'display:flex;gap:6px' },
+        h('a', { class: 'btn btn-soft btn-sm', href: `#/supplier-quotes/new?productId=${product.id}&supplierId=${sid}&return=${back}` }, icon('plus', 14), 'מחיר'),
+        link && !product.archivedAt ? h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: async () => { await unlinkSupplier(store, link.id); toast('הספק הוסר מהמוצר'); rerender(); } }, 'הסרה') : null));
+  });
+  const options = suppliers.filter((x) => !x.archivedAt && !ids.includes(x.id))
+    .map((x) => ({ key: x.id, label: REF_LABEL.suppliers(x) })).sort((a, b) => a.label.localeCompare(b.label, 'he'));
+  const add = product.archivedAt ? null : h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => {
+    if (!options.length) { location.hash = `#/suppliers/new`; return; }
+    modalForm({
+      title: `שיוך ספק ל${product.nameHe || 'מוצר'}`,
+      fields: [
+        { name: 'supplierId', label: 'ספק', type: 'select', options, allowEmpty: true, required: true },
+        { name: 'note', label: 'הערה (לא חובה)', hint: 'למשל: מצאתי באליבאבא, מחכה למחיר' },
+      ],
+      submitLabel: 'שיוך',
+      onSave: async (d) => { await linkSupplier(store, product.id, d.supplierId, d.note); toast('הספק שויך למוצר'); rerender(); },
+    });
+  } }, icon('plus', 16), 'שיוך ספק');
+  return section(`ספקים מתאימים (${ids.length})`, h('div', {},
+    ids.length ? h('ul', { style: 'list-style:none;padding:0;margin:0' }, rows) : h('p', { class: 'muted' }, 'עוד לא שויך ספק. לוחצים "שיוך ספק" ובוחרים מהרשימה, גם בלי מחיר. אחר כך "מחיר" כשהספק עונה.'),
+    h('p', { class: 'muted small' }, h('a', { href: '#/suppliers/new' }, 'ספק שעוד לא במערכת? הוספת ספק חדש'))),
+  { actions: add ? [add] : [], id: 'suppliers' });
 }
