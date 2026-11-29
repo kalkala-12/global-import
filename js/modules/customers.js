@@ -8,7 +8,7 @@ import { loadAllFinance } from './project-finance.js';
 import { commsTimeline } from './communications.js';
 import { partyFilesSection } from './documents.js';
 import { formatMinor, sumMinor } from '../core/money.js';
-import { ensureOpenFolder, newFolder } from '../data/customer-folder.js';
+import { ensureOpenFolder, newFolder, folderNeedsProduct, folderToProduct } from '../data/customer-folder.js';
 import { findTwins, mergeCustomers } from '../data/customer-merge.js';
 import { withoutAutomations } from '../automations.js';
 
@@ -239,11 +239,22 @@ export async function renderCard(ctx, id) {
     .sort((a, b) => ((a.createdAt || '') < (b.createdAt || '') ? 1 : -1));
   const back = encodeURIComponent(`#/customers/${id}`);
   const goNewProduct = (folder) => { location.hash = `#/products/new?projectId=${folder.id}&return=${back}`; };
-  const productsSection = section(`מוצרים (${myProducts.length})`, miniList(myProducts, {
+  // תיקים שנרשמו במקום מוצר (לפני שבוטלו הפרויקטים): מציגים אותם כאן עם כפתור "להפוך למוצר"
+  const pending = myProjects.filter((p) => folderNeedsProduct(p, allProducts.filter((x) => x.projectId === p.id).length, c));
+  const pendingBox = pending.length ? h('div', { style: 'margin-bottom:12px' },
+    h('p', { class: 'muted' }, 'רשומים כתיק ועוד לא כמוצר. לוחצים "להפוך למוצר" והם יופיעו כאן עם התמונות שלהם:'),
+    ...pending.map((p) => h('div', { style: 'display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:6px' },
+      h('a', { href: `#/projects/${p.id}` }, [p.productType || p.name, p.plannedQty ? ` · ${Number(p.plannedQty).toLocaleString('he-IL')} יח'` : ''].join('')),
+      h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: async (e) => {
+        const btn = e.currentTarget; btn.disabled = true;
+        try { await withoutAutomations(() => folderToProduct(store, p.id)); toast('נוסף כמוצר'); } catch (err) { toast(err.message || 'לא הצלחתי', 'danger'); }
+        renderCard(ctx, id);
+      } }, 'להפוך למוצר')))) : null;
+  const productsSection = section(`מוצרים (${myProducts.length})`, h('div', {}, pendingBox, pending.length && !myProducts.length ? null : miniList(myProducts, {
     route: 'products', label: (x) => x.nameHe || x.nameEn || 'מוצר',
     sub: (x) => [x.qty ? ` · ${x.qty.toLocaleString('he-IL')} יח'` : '', myProjects.length > 1 ? ` · ${pById.get(x.projectId)?.name || ''}` : ''].join(''),
     empty: 'עדיין אין מוצרים. לוחצים "+ מוצר" ומוסיפים. מוצר שהוספתם ולא מופיע כאן? מחפשים את שמו בחיפוש למעלה, ובכרטיס שלו רואים לאיזה לקוח הוא שויך.',
-  }), { actions: c.archivedAt ? [] : [
+  })), { actions: c.archivedAt ? [] : [
     h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: async () => goNewProduct(await withoutAutomations(() => ensureOpenFolder(store, c))) }, icon('plus', 16), 'מוצר'),
     myProducts.length ? h('button', { class: 'btn btn-ghost btn-sm', type: 'button', title: 'הלקוח חזר עם בקשה חדשה: מוצרים, עמלה והזמנה נפרדים', onclick: async () => {
       if (!(await confirmDialog({ title: 'פנייה חדשה', text: 'הלקוח חזר עם בקשה חדשה? המוצרים הבאים יקבלו עמלה, הזמנה ומשלוח נפרדים מהקודמים.', confirmLabel: 'פנייה חדשה' }))) return;

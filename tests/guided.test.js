@@ -161,3 +161,18 @@ test('איחוד לקוח כפול: התיקים והמוצרים עוברים, 
   assert.ok((await store.get('customers', b.id)).archivedAt);
   await assert.rejects(() => mergeCustomers(store, a.id, a.id));
 });
+
+test('תיק שנרשם בלי מוצר: מזוהה והופך למוצר עם התמונות שלו', async () => {
+  const store = fresh();
+  const { folderNeedsProduct, folderToProduct } = await import('../js/data/customer-folder.js');
+  const c = await store.create('customers', { name: 'משה אופק', status: 'active', type: 'business' });
+  const f = await store.create('projects', { name: 'מגנטים למקרר', customerId: c.id, status: 'requirements', urgency: 'normal', plannedQty: 500, description: 'עגולים' });
+  const auto = await store.create('projects', { name: 'משה אופק', customerId: c.id, status: 'requirements', urgency: 'normal' });
+  assert.equal(folderNeedsProduct(f, 0, c), true);
+  assert.equal(folderNeedsProduct(auto, 0, c), false);
+  assert.equal(folderNeedsProduct(f, 1, c), false);
+  const d = await store.create('documents', { title: 'תמונה', type: 'photo', projectId: f.id, status: 'active' }).catch(() => null);
+  const p = await folderToProduct(store, f.id);
+  assert.equal(p.nameHe, 'מגנטים למקרר'); assert.equal(p.qty, 500); assert.equal(p.projectId, f.id); assert.equal(p.description, 'עגולים');
+  assert.ok(d); assert.equal((await store.get('documents', d.id)).productId, p.id);
+});
