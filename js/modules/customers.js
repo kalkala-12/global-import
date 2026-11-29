@@ -9,6 +9,7 @@ import { commsTimeline } from './communications.js';
 import { partyFilesSection } from './documents.js';
 import { formatMinor, sumMinor } from '../core/money.js';
 import { ensureOpenFolder, newFolder } from '../data/customer-folder.js';
+import { findTwins, mergeCustomers } from '../data/customer-merge.js';
 import { withoutAutomations } from '../automations.js';
 
 const FIELDS = [
@@ -241,7 +242,7 @@ export async function renderCard(ctx, id) {
   const productsSection = section(`מוצרים (${myProducts.length})`, miniList(myProducts, {
     route: 'products', label: (x) => x.nameHe || x.nameEn || 'מוצר',
     sub: (x) => [x.qty ? ` · ${x.qty.toLocaleString('he-IL')} יח'` : '', myProjects.length > 1 ? ` · ${pById.get(x.projectId)?.name || ''}` : ''].join(''),
-    empty: 'עדיין אין מוצרים. לוחצים "+ מוצר" ומוסיפים.',
+    empty: 'עדיין אין מוצרים. לוחצים "+ מוצר" ומוסיפים. מוצר שהוספתם ולא מופיע כאן? מחפשים את שמו בחיפוש למעלה, ובכרטיס שלו רואים לאיזה לקוח הוא שויך.',
   }), { actions: c.archivedAt ? [] : [
     h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: async () => goNewProduct(await withoutAutomations(() => ensureOpenFolder(store, c))) }, icon('plus', 16), 'מוצר'),
     myProducts.length ? h('button', { class: 'btn btn-ghost btn-sm', type: 'button', title: 'הלקוח חזר עם בקשה חדשה: מוצרים, עמלה והזמנה נפרדים', onclick: async () => {
@@ -249,6 +250,27 @@ export async function renderCard(ctx, id) {
       goNewProduct(await withoutAutomations(() => newFolder(store, c)));
     } }, 'פנייה חדשה') : null,
   ].filter(Boolean) });
+  // אותו אדם פעמיים (שם / טלפון זהים): מציעים לאחד, כדי שהמוצרים לא "ייעלמו" בכרטיס השני
+  const allCustomers = await store.list('customers', { includeArchived: true });
+  const twins = c.archivedAt ? [] : findTwins(allCustomers, c).map((t) => {
+    const tp = new Set(projects.filter((p) => p.customerId === t.id).map((p) => p.id));
+    return { t, products: allProducts.filter((x) => tp.has(x.projectId)).length, folders: tp.size };
+  }).filter((x) => !x.t.archivedAt || x.folders);
+  const twinsSection = twins.length ? h('section', { class: 'card', style: 'margin-bottom:16px;border-color:var(--warn, #d97706)' },
+    h('h2', {}, 'נראה שהלקוח הזה פתוח פעמיים'),
+    h('p', { class: 'muted' }, 'יש כרטיס נוסף עם אותו שם או טלפון. איחוד מעביר לכאן את המוצרים, התיקים, המשימות והקבצים, והכרטיס השני עובר לארכיון.'),
+    ...twins.map(({ t, products: n, folders }) => h('div', { style: 'display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:8px' },
+      h('a', { href: `#/customers/${t.id}` }, `${t.name} · ${t.number || ''}${t.phone ? ` · ${t.phone}` : ''} · ${n} מוצרים${folders ? `, ${folders} תיקים` : ''}`),
+      h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: async (e) => {
+        const btn = e.currentTarget;
+        if (!(await confirmDialog({ title: 'איחוד לקוחות', text: `להעביר הכול מ"${t.name}" (${t.number || ''}) לכרטיס הזה? הכרטיס השני יעבור לארכיון ואפשר לשחזר אותו.`, confirmLabel: 'איחוד' }))) return;
+        btn.disabled = true;
+        try {
+          const r = await withoutAutomations(() => mergeCustomers(store, id, t.id, (m) => { btn.textContent = m; }));
+          toast(`אוחד. הועברו ${r.moved} רשומות`);
+        } catch (err) { toast(err.message || 'האיחוד נכשל', 'danger'); }
+        renderCard(ctx, id);
+      } }, 'איחוד לכאן')))) : null;
   const linkSections = h('div', { class: 'grid-3' },
     section(`תיקים · כסף, הזמנות ומשלוח (${myProjects.length})`, miniList(myProjects, {
       route: 'projects', label: (p) => p.name, sub: (p) => ` · ${allProducts.filter((x) => x.projectId === p.id).length} מוצרים`, badge: (p) => statusBadge('projects', p.status), empty: 'נפתח לבד כשמוסיפים מוצר.',
@@ -279,6 +301,7 @@ export async function renderCard(ctx, id) {
       ].filter(Boolean),
     }),
     quick,
+    twinsSection,
     h('div', { style: 'margin-bottom:16px' }, productsSection),
     h('div', { class: 'grid-2' },
       h('section', { class: 'card' },

@@ -138,3 +138,26 @@ test('תיק אוטומטי: מוצר מכרטיס לקוח נכנס לתיק ה
   const r = await saveCustomerFlow(store, { customerId: c.id, project: { name: 'דני' }, products: [{ nameHe: 'כוס', qty: 5 }] });
   assert.equal(r.project.name, 'דני · פנייה 4');
 });
+
+test('איחוד לקוח כפול: התיקים והמוצרים עוברים, הכפול לארכיון', async () => {
+  const store = fresh();
+  const { findTwins, mergeCustomers } = await import('../js/data/customer-merge.js');
+  const a = await store.create('customers', { name: 'משה אופק', status: 'active', type: 'business', phone: '' });
+  const b = await store.create('customers', { name: 'משה  אופק', status: 'lead', type: 'business', phone: '052-7649570', city: 'ירושלים' });
+  const c = await store.create('customers', { name: 'מישהו אחר', status: 'lead', type: 'business', whatsapp: '+972527649570' });
+  const d = await store.create('customers', { name: 'זר', status: 'lead', type: 'business' });
+  const twins = findTwins(await store.list('customers'), b);
+  assert.deepEqual(twins.map((x) => x.id).sort(), [a.id, c.id].sort());
+  assert.equal(findTwins([a, b, c, d], d).length, 0);
+  const p = await store.create('projects', { name: 'משה', customerId: b.id, status: 'requirements', urgency: 'normal' });
+  await store.create('products', { nameHe: 'כוס', projectId: p.id, unit: 'pcs' });
+  await store.create('tasks', { title: 'להתקשר', status: 'new', priority: 'normal', customerId: b.id });
+  const r = await mergeCustomers(store, a.id, b.id);
+  assert.equal(r.moved, 2);
+  assert.equal((await store.get('projects', p.id)).customerId, a.id);
+  assert.equal((await store.list('tasks'))[0].customerId, a.id);
+  const keep = await store.get('customers', a.id);
+  assert.equal(keep.phone, '052-7649570'); assert.equal(keep.city, 'ירושלים');
+  assert.ok((await store.get('customers', b.id)).archivedAt);
+  await assert.rejects(() => mergeCustomers(store, a.id, a.id));
+});
