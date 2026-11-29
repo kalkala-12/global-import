@@ -108,7 +108,7 @@ export async function renderFinance({ store, view }) {
   const live = projects.filter((p) => !p.archivedAt && p.status !== 'cancelled');
   const rows = live.map((p) => ({ p, f: byProject.get(p.id).finance, c: byProject.get(p.id).commission }));
   const expectedProfit = sumMinor(rows.filter((r) => !['done'].includes(r.p.status)).map((r) => r.f.expectedProfitIlsMinor ?? 0));
-  const missingRate = rows.filter((r) => r.f.expectedIlsMinor === null && r.p.commissionPlan).length;
+  const missingRate = rows.filter((r) => r.f.expectedIlsMinor === null).length;
 
   const stat = (label, v, note, tone) => h('div', { class: `stat ${tone || ''}` }, h('div', { class: 'stat-value' }, ils(v)), h('div', { class: 'stat-label' }, label), note ? h('div', { class: 'stat-sub' }, note) : null);
   const max = Math.max(1, ...flow.map((m) => Math.max(m.incomeIlsMinor, m.expenseIlsMinor)));

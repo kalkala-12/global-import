@@ -9,8 +9,14 @@ import { makeEntity, section, side, refLink, REF_LABEL } from '../ui/entity.js';
 import { STATUSES, INCOTERMS } from '../data/schema.js';
 import { CURRENCIES, formatMinor, formatPrice4, goodsValueMinor } from '../core/money.js';
 import { ratingAverage, localToday } from '../core/rules.js';
+import { depositMinor } from '../core/deposit.js';
 
 const CUR = Object.values(CURRENCIES).map((c) => ({ key: c.code, label: c.code }));
+export const depositText = (totalMinor, pct, cur) => {
+  if (!Number(pct)) return '—';
+  const d = depositMinor(totalMinor, pct);
+  return d === null ? `${pct}%` : `${pct}% · ${formatMinor(d, cur)}`;
+};
 export const isQuoteLive = (q, today = localToday()) => !['rejected', 'superseded', 'expired'].includes(q.status) && !(q.validUntil && q.validUntil < today);
 
 /** בחירת הצעה: מבטל בחירה קודמת לאותו מוצר (נרשם בציר הזמן) */
@@ -58,6 +64,7 @@ export const supplierQuotes = makeEntity({
     { name: 'moq', label: 'MOQ', type: 'number', dir: 'ltr' },
     { name: 'leadTimeDays', label: 'זמן ייצור (ימים)', type: 'number', dir: 'ltr' },
     { name: 'sampleCostMinor', label: 'עלות דוגמית', type: 'money', currencyField: 'currency' },
+    { name: 'depositPercent', label: 'מקדמה שהספק דורש (%)', type: 'number', dir: 'ltr', hint: 'למשל 30. הסכום מחושב לבד מערך ההצעה' },
     { name: 'paymentTerms', label: 'תנאי תשלום' },
     { name: 'shippingTerms', label: 'תנאי שילוח', type: 'select', options: INCOTERMS, allowEmpty: true },
     { name: 'shippingCostMinor', label: 'עלות שילוח משוערת', type: 'money', currencyField: 'currency' },
@@ -68,7 +75,10 @@ export const supplierQuotes = makeEntity({
     { name: 'notes', label: 'הערות', type: 'textarea', full: true },
   ],
   extraLabels: { selectedAt: 'תאריך בחירה', projectId: 'פרויקט' },
-  validate: (d) => (d.unitPrice4 === 0 ? ['מחיר יחידה חייב להיות גדול מאפס'] : []),
+  validate: (d) => [
+    ...(d.unitPrice4 === 0 ? ['מחיר יחידה חייב להיות גדול מאפס'] : []),
+    ...(d.depositPercent !== null && d.depositPercent !== undefined && d.depositPercent !== '' && (Number(d.depositPercent) < 0 || Number(d.depositPercent) > 100) ? ['מקדמה צריכה להיות בין 0 ל-100 אחוז'] : []),
+  ],
   beforeSave: async (data, ctx, existing) => {
     if (data.status === 'selected' && existing?.status !== 'selected') throw new Error('בחירת הצעה נעשית מכפתור "בחירת ההצעה" בכרטיס, כדי לבטל בחירה קודמת לאותו מוצר.');
     const p = await ctx.store.get('products', data.productId);
@@ -100,6 +110,7 @@ export const supplierQuotes = makeEntity({
     return [side(section('סיכום', h('div', {}, ...notes,
       h('dl', { class: 'details' },
         h('div', { class: 'detail' }, h('dt', {}, 'מחיר כולל'), h('dd', {}, total !== null ? formatMinor(total, r.currency) : '—')),
+        h('div', { class: 'detail' }, h('dt', {}, 'מקדמה לספק'), h('dd', {}, depositText(total, r.depositPercent, r.currency))),
         h('div', { class: 'detail' }, h('dt', {}, 'השוואה'), h('dd', {}, h('a', { class: 'link', href: `#/products/${r.productId}` }, 'כל ההצעות למוצר')))))))];
   },
 });
@@ -122,7 +133,7 @@ export async function quotesComparison(store, product, rerender) {
 
   const th = (t) => h('th', { scope: 'col' }, t);
   const table = h('div', { class: 'scroll' }, h('table', { class: 'table' },
-    h('thead', {}, h('tr', {}, ['ספק', 'מחיר יחידה', 'MOQ', 'כמות', 'ערך', 'דוגמית', 'שילוח', 'ייצור', 'תנאי תשלום', 'דירוג', 'תוקף', 'סטטוס', ''].map(th))),
+    h('thead', {}, h('tr', {}, ['ספק', 'מחיר יחידה', 'MOQ', 'כמות', 'ערך', 'דוגמית', 'שילוח', 'ייצור', 'מקדמה', 'תנאי תשלום', 'דירוג', 'תוקף', 'סטטוס', ''].map(th))),
     h('tbody', {}, live.sort((a, b) => a.unitPrice4 - b.unitPrice4).map((q) => {
       const s = sById.get(q.supplierId);
       const isBest = best.get(q.currency)?.id === q.id && live.length > 1;
@@ -136,6 +147,7 @@ export async function quotesComparison(store, product, rerender) {
         h('td', { class: 'num' }, q.sampleCostMinor !== null && q.sampleCostMinor !== undefined ? formatMinor(q.sampleCostMinor, q.currency) : '—'),
         h('td', { class: 'num' }, q.shippingCostMinor ? formatMinor(q.shippingCostMinor, q.currency) : (q.shippingTerms || '—')),
         h('td', { class: 'num' }, q.leadTimeDays ? `${q.leadTimeDays} ימים` : '—'),
+        h('td', { class: 'num' }, depositText(q.qty ? goodsValueMinor(q.qty, q.unitPrice4, q.currency) : null, q.depositPercent, q.currency)),
         h('td', {}, q.paymentTerms || '—'),
         h('td', { class: 'num' }, avg ? `★ ${avg}` : '—'),
         h('td', { class: 'num' }, q.validUntil ? fmtDate(q.validUntil) : '—'),

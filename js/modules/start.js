@@ -639,6 +639,7 @@ async function supplierQuoteFlow(ctx) {
           { name: 'leadTimeDays', label: 'זמן ייצור (ימים)', type: 'number', dir: 'ltr' },
           { name: 'sampleCost', label: 'עלות דוגמית', dir: 'ltr', inputmode: 'decimal' },
           { name: 'validUntil', label: 'בתוקף עד', type: 'date' },
+          { name: 'depositPercent', label: 'מקדמה שהספק דורש (%)', type: 'number', dir: 'ltr', placeholder: '30' },
           { name: 'paymentTerms', label: 'תנאי תשלום', placeholder: '30% מקדמה, 70% לפני משלוח' },
           { name: 'notes', label: 'הערות', type: 'textarea', full: true, rows: 2 },
         ], { currency: 'USD', qty: products.find((p) => p.id === state.productId)?.qty || '', ...(state.q || {}) });
@@ -651,8 +652,10 @@ async function supplierQuoteFlow(ctx) {
             try { unitPrice4 = parsePrice4(state.q.unitPrice); } catch { throw new Error('מחיר ליחידה לא תקין. כתוב למשל 0.35'); }
             if (unitPrice4 === null || unitPrice4 === undefined) throw new Error('חסר מחיר ליחידה');
             if (state.q.sampleCost) { try { sampleCostMinor = parseMinor(state.q.sampleCost, state.q.currency); } catch { throw new Error('עלות דוגמית לא תקינה'); } }
+            const dep = state.q.depositPercent === '' || state.q.depositPercent === undefined ? null : Number(state.q.depositPercent);
+            if (dep !== null && !(dep >= 0 && dep <= 100)) throw new Error('מקדמה צריכה להיות בין 0 ל-100 אחוז');
             for (const k of ['qty', 'moq', 'leadTimeDays']) if (state.q[k] && !Number.isInteger(num(state.q[k]))) throw new Error('כמות, MOQ וזמן ייצור צריכים להיות מספרים שלמים');
-            state.quote = { unitPrice4, currency: state.q.currency, qty: num(state.q.qty), moq: num(state.q.moq), leadTimeDays: num(state.q.leadTimeDays), sampleCostMinor, validUntil: state.q.validUntil || null, paymentTerms: state.q.paymentTerms, notes: state.q.notes };
+            state.quote = { unitPrice4, currency: state.q.currency, qty: num(state.q.qty), moq: num(state.q.moq), leadTimeDays: num(state.q.leadTimeDays), sampleCostMinor, depositPercent: dep, validUntil: state.q.validUntil || null, paymentTerms: state.q.paymentTerms, notes: state.q.notes };
           },
         };
       },

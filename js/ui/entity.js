@@ -284,6 +284,7 @@ export function makeEntity(cfg) {
 
     setContent(view,
       pageHeader(cfg.title, { subtitle: countEl, actions: [...(cfg.headerLinks || []).map(([href, l]) => h('a', { class: 'btn btn-ghost', href }, l)), h('a', { class: 'btn btn-primary hide-mobile', href: newHref() }, icon('plus', 18), cfg.newLabel)] }),
+      cfg.intro ? h('p', { class: 'muted small intro' }, cfg.intro) : null,
       h('div', { class: 'toolbar' }, controls),
       viewChips,
       advEl,

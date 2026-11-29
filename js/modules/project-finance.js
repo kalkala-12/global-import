@@ -6,7 +6,7 @@ import { h } from '../ui/dom.js';
 import { toast } from '../ui/components.js';
 import { modalForm } from '../ui/entity.js';
 import { projectCommission, projectFinance } from '../core/finance.js';
-import { COMMISSION_METHODS, PERCENT_BASES, percentToBps } from '../core/commission.js';
+import { COMMISSION_METHODS, PERCENT_BASES, percentToBps, DEFAULT_COMMISSION_PLAN, effectivePlan } from '../core/commission.js';
 import { CURRENCIES, parseMinor, scaledToString, formatMinor, formatPrice4 } from '../core/money.js';
 
 const CUR = Object.values(CURRENCIES).map((c) => ({ key: c.code, label: c.code }));
@@ -32,7 +32,7 @@ function computeFor(project, products, quotes, txs) {
   const myProducts = products.filter((p) => p.projectId === project.id);
   const selected = new Map();
   for (const q of quotes) if (q.status === 'selected' && myProducts.some((p) => p.id === q.productId)) selected.set(q.productId, q);
-  const commission = projectCommission(project.commissionPlan || null, myProducts, selected);
+  const commission = projectCommission(effectivePlan(project.commissionPlan), myProducts, selected);
   const myTx = txs.filter((t) => t.projectId === project.id);
   const finance = projectFinance({
     commission, planRate6: project.planRate6 || null, approvedIlsMinor: project.commissionApprovedIlsMinor ?? null,
@@ -43,7 +43,7 @@ function computeFor(project, products, quotes, txs) {
 
 /** תיאור קצר של שיטת העמלה */
 export function describePlan(plan) {
-  if (!plan) return 'לא הוגדרה';
+  if (!plan || !plan.method) return `${describePlan(DEFAULT_COMMISSION_PLAN)} (ברירת מחדל)`;
   const cur = plan.currency || 'USD';
   const one = (p) => {
     switch (p.method) {
@@ -80,7 +80,7 @@ export function editCommissionPlan(store, project, onDone) {
     ],
     values: {
       method: plan.method || 'percent', currency: cur,
-      percent: part('percent').bps !== undefined ? scaledToString(part('percent').bps, 2).replace(/\.00$/, '') : '',
+      percent: part('percent').bps !== undefined ? scaledToString(part('percent').bps, 2).replace(/\.00$/, '') : (plan.method ? '' : '5'),
       base: part('percent').base || 'goods',
       baseAmount: part('percent').baseMinor ? scaledToString(part('percent').baseMinor, 2) : '',
       fixed: part('fixed').amountMinor !== undefined ? scaledToString(part('fixed').amountMinor, 2) : '',

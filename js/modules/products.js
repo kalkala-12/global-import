@@ -33,6 +33,7 @@ export const products = makeEntity({
   collection: 'products',
   route: 'products',
   title: 'מוצרים',
+  intro: 'מוצר = פריט אחד שהלקוח רוצה (למשל משאף, קופסה). כל מוצר שייך לפרויקט אחד, ועליו נרשמות הצעות הספקים והמחיר. הכי נוח להוסיף מוצר מתוך הפרויקט, בכפתור "מוצר" שליד "מוצרים".',
   singular: 'מוצר',
   newLabel: 'מוצר חדש',
   createLabel: 'יצירת מוצר',

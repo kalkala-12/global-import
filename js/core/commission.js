@@ -21,6 +21,10 @@ export const COMMISSION_METHODS = Object.freeze({
   custom: 'מותאם אישית',
 });
 
+/** שיטת העמלה כשלא הוגדרה אחרת לפרויקט: 5% מערך הסחורה */
+export const DEFAULT_COMMISSION_PLAN = Object.freeze({ method: 'percent', bps: 500, base: 'goods' });
+export const effectivePlan = (plan) => (plan && plan.method ? plan : DEFAULT_COMMISSION_PLAN);
+
 export const PERCENT_BASES = Object.freeze({
   goods: 'ערך הסחורה',
   custom: 'בסיס מותאם',
