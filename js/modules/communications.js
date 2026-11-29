@@ -52,14 +52,14 @@ export const communications = makeEntity({
     { name: 'customerId', label: 'לקוח', type: 'ref', ref: 'customers', showIf: (v) => v.partyType === 'customer' },
     { name: 'supplierId', label: 'ספק', type: 'ref', ref: 'suppliers', showIf: (v) => v.partyType === 'supplier' },
     { name: 'contactName', label: 'שם איש קשר', placeholder: 'למשל: Lin' },
-    { name: 'projectId', label: 'פרויקט', type: 'ref', ref: 'projects' },
+    { name: 'projectId', label: 'תיק', type: 'ref', ref: 'projects' },
     { name: 'content', label: 'תוכן ההודעה / סיכום', type: 'textarea', full: true, required: true, rows: 5, dir: 'auto', hint: 'אפשר להדביק כאן הודעה באנגלית או בסינית' },
     { name: 'translationHe', label: 'תרגום / סיכום בעברית', type: 'textarea', full: true, rows: 3 },
     { name: 'notes', label: 'הערות', type: 'textarea', full: true },
   ],
   extraLabels: { createdTaskId: 'משימה שנוצרה', attachments: 'קבצים מצורפים' },
   validate: (d) => {
-    if (d.partyType === 'customer' && !d.customerId && !d.projectId && !d.contactName) return ['יש לבחור לקוח, פרויקט או לרשום שם איש קשר'];
+    if (d.partyType === 'customer' && !d.customerId && !d.projectId && !d.contactName) return ['יש לבחור לקוח, תיק או לרשום שם איש קשר'];
     if (d.partyType === 'supplier' && !d.supplierId && !d.contactName) return ['יש לבחור ספק או לרשום שם איש קשר'];
     return [];
   },
@@ -101,7 +101,7 @@ export const communications = makeEntity({
   },
 });
 
-/** ציר זמן תקשורת — לכרטיס לקוח / ספק / פרויקט */
+/** ציר זמן תקשורת — לכרטיס לקוח / ספק / תיק */
 export async function commsTimeline(store, filter, newHref) {
   const rows = (await store.list('communications')).filter(filter).sort((a, b) => ((a.at || '') < (b.at || '') ? 1 : -1));
   return section(`תקשורת (${rows.length})`, rows.length ? h('ol', { class: 'timeline' }, rows.slice(0, 20).map((c) => h('li', {},

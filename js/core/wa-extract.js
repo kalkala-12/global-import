@@ -127,7 +127,7 @@ export function buildClaudePrompt(chatText, { files = [], today = '', party = 'c
 
 כללים:
 - customer: רק פרטים של הלקוח, לא שלי. שדה שלא מופיע בשיחה נשאר "".
-- project: מה הלקוח רוצה לייצר או להזמין. name הוא שם קצר לפרויקט, plannedQty הוא מספר (בלי פסיקים) או null, ו-description מרכז את כל המפרט: מידות, חומרים, צבעים, הדפסה, אריזה, מחיר יעד, תקציב ומטבע. אם אין בקשה למוצר: null.
+- project: מה הלקוח רוצה לייצר או להזמין. name הוא שם קצר לתיק, plannedQty הוא מספר (בלי פסיקים) או null, ו-description מרכז את כל המפרט: מידות, חומרים, צבעים, הדפסה, אריזה, מחיר יעד, תקציב ומטבע. אם אין בקשה למוצר: null.
 - requests: דרישות ספציפיות של הלקוח שצריך לוודא מול הספק (למשל צבע, לוגו או תקן). title קצר.
 - tasks: מה אני צריך לעשות בעקבות השיחה (למשל לשלוח הצעת מחיר או לבקש דוגמה). dueAt בפורמט YYYY-MM-DD אם נאמר תאריך, אחרת "". היום ${today || 'לא ידוע'}.
 - relevantFiles: שמות הקבצים מהשיחה שקשורים למוצר (תמונות, שרטוטים, לוגו). לא כולל מדבקות או תמונות לא קשורות.
@@ -181,7 +181,7 @@ export function parseClaudeAnswer(text) {
   const p = j.project;
   if (p && (str(p.name) || str(p.description) || str(p.productType))) {
     const qty = Number(String(p.plannedQty ?? '').replace(/[^\d.]/g, ''));
-    out.project = { name: str(p.name) || str(p.productType) || 'פרויקט חדש', productType: str(p.productType), plannedQty: qty > 0 ? Math.round(qty) : null, dueAt: isoDate(p.dueAt), description: str(p.description) };
+    out.project = { name: str(p.name) || str(p.productType) || 'תיק חדש', productType: str(p.productType), plannedQty: qty > 0 ? Math.round(qty) : null, dueAt: isoDate(p.dueAt), description: str(p.description) };
   }
   out.requests = (Array.isArray(j.requests) ? j.requests : []).map((r) => ({ title: str(r?.title), description: str(r?.description) })).filter((r) => r.title);
   out.tasks = (Array.isArray(j.tasks) ? j.tasks : []).map((t) => ({ title: str(t?.title), dueAt: isoDate(t?.dueAt) })).filter((t) => t.title);

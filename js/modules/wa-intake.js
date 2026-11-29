@@ -1,6 +1,6 @@
 /**
  * קליטה מ-WhatsApp: מעלים ייצוא של שיחה (או מדביקים הודעות), והמערכת מוציאה ממנה את פרטי הלקוח,
- * מה הוא מבקש, משימות ותמונות. אחרי אישור נוצרים לקוח / פרויקט / בקשות / משימות / מסמכים.
+ * מה הוא מבקש, משימות ותמונות. אחרי אישור נוצרים לקוח / תיק / בקשות / משימות / מסמכים.
  * השיחה עצמה לא נשמרת.
  *
  * ניתוח מלא: כפתור שמעתיק את השיחה עם הוראות לאפליקציית Claude של המשתמש (בלי עלות נוספת),
@@ -52,7 +52,7 @@ const sPrefix = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) =
 const sUnprefix = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k.replace(/^s_/, ''), v]));
 
 const PROJECT_FIELDS = [
-  { name: 'p_name', label: 'שם הפרויקט', required: true },
+  { name: 'p_name', label: 'שם התיק', required: true },
   { name: 'p_productType', label: 'סוג המוצר' },
   { name: 'p_plannedQty', label: 'כמות', type: 'number', dir: 'ltr' },
   { name: 'p_dueAt', label: 'תאריך יעד', type: 'date' },
@@ -150,13 +150,13 @@ async function renderResult(ctx, stage, source) {
   const supplierForm = h('form', { class: 'form', onsubmit: (e) => e.preventDefault() });
   const supMatchSel = h('select', { id: 'wa-sup-match' });
   const supHint = h('span', { class: 'field-hint' });
-  const projSel = h('select', { id: 'wa-sup-project' }, h('option', { value: '' }, '— ללא פרויקט —'),
+  const projSel = h('select', { id: 'wa-sup-project' }, h('option', { value: '' }, '— ללא תיק —'),
     projects.slice().sort((a, b) => ((a.number || '') < (b.number || '') ? 1 : -1)).map((r) => h('option', { value: r.id }, REF_LABEL.projects(r))));
   const dealBox = h('textarea', { id: 'wa-deal', rows: 6, dir: 'auto', placeholder: 'מחירים, זמני ייצור, משלוח, מה פתוח. מתמלא מהתשובה של Claude.' });
 
   // קבצים
   const filesBox = h('div', {});
-  // פרויקט, בקשות, משימות
+  // תיק, בקשות, משימות
   const projToggle = h('input', { type: 'checkbox', id: 'wa-proj' });
   const projForm = h('form', { class: 'form', onsubmit: (e) => e.preventDefault() });
   const reqList = h('div', { class: 'wi-list' });
@@ -212,7 +212,7 @@ async function renderResult(ctx, stage, source) {
       if (kind === 'image') src.load().then((b) => { thumb.src = blobUrl(b); }).catch(() => {});
       return h('label', { class: 'wi-tile' }, cb, thumb, h('small', { dir: 'auto' }, f.caption || prettyName(name)));
     });
-    setContent(filesBox, h('p', { class: 'muted small' }, party === 'supplier' ? 'הקבצים המסומנים יישמרו במסמכי הפרויקט שנבחר למעלה.' : 'הקבצים המסומנים יישמרו במסמכי הפרויקט.'), h('div', { class: 'wi-tiles' }, tiles));
+    setContent(filesBox, h('p', { class: 'muted small' }, party === 'supplier' ? 'הקבצים המסומנים יישמרו במסמכי התיק שנבחר למעלה.' : 'הקבצים המסומנים יישמרו במסמכי התיק.'), h('div', { class: 'wi-tiles' }, tiles));
   };
 
   const row = (list, item, withDate) => {
@@ -286,12 +286,12 @@ async function renderResult(ctx, stage, source) {
     let project = null;
     if (projToggle.checked) {
       const p = readForm(projForm);
-      if (!p.p_name) { setContent(errorsEl, h('div', {}, 'חסר שם לפרויקט')); return; }
+      if (!p.p_name) { setContent(errorsEl, h('div', {}, 'חסר שם לתיק')); return; }
       const qty = Number(String(p.p_plannedQty).replace(/[^\d.]/g, ''));
       project = { name: p.p_name, productType: p.p_productType, plannedQty: qty > 0 ? Math.round(qty) : null, dueAt: p.p_dueAt, description: p.p_description };
     }
     const files = [...fileChecks.values()].filter((x) => x.cb.checked).map(({ f, src }) => ({ name: baseName(f.file), size: src.size, load: src.load, caption: f.caption, title: f.caption ? f.caption.split('\n')[0].slice(0, 80) : prettyName(f.file) }));
-    if (files.length && !project) { setContent(errorsEl, h('div', {}, 'קבצים נשמרים במסמכי פרויקט. סמנו "ליצור פרויקט", או בטלו את סימון הקבצים.')); return; }
+    if (files.length && !project) { setContent(errorsEl, h('div', {}, 'קבצים נשמרים במסמכי תיק. סמנו "ליצור תיק", או בטלו את סימון הקבצים.')); return; }
     saveBtn.disabled = true;
     try {
       const r = await saveIntake(store, {
@@ -303,7 +303,7 @@ async function renderResult(ctx, stage, source) {
       });
       if (source.inboxId) await removeShare(source.inboxId).catch(() => {});
       const parts = [r.created ? 'נוצר לקוח' : (r.filled.length ? 'הלקוח עודכן' : 'הלקוח קיים'),
-        r.project && 'פרויקט', r.requests && `${r.requests} בקשות`, r.tasks && `${r.tasks} משימות`, r.docs && `${r.docs} קבצים`, r.alreadyThere && `${r.alreadyThere} קבצים כבר היו בפרויקט ודולגו`].filter(Boolean);
+        r.project && 'תיק', r.requests && `${r.requests} בקשות`, r.tasks && `${r.tasks} משימות`, r.docs && `${r.docs} קבצים`, r.alreadyThere && `${r.alreadyThere} קבצים כבר היו בתיק ודולגו`].filter(Boolean);
       toast(`נשמר: ${parts.join(', ')}`);
       location.hash = r.project ? `#/projects/${r.project.id}` : `#/customers/${r.customer.id}`;
     } catch (e) { setContent(errorsEl, h('div', {}, e.message)); saveBtn.disabled = false; setContent(progress); }
@@ -314,7 +314,7 @@ async function renderResult(ctx, stage, source) {
     const supplierId = supMatchSel.value || null;
     if (!supplierId && !sv.nameEn) { setContent(errorsEl, h('div', {}, 'חסר שם לספק')); return; }
     const files = [...fileChecks.values()].filter((x) => x.cb.checked).map(({ f, src }) => ({ name: baseName(f.file), size: src.size, load: src.load, caption: f.caption, title: f.caption ? f.caption.split('\n')[0].slice(0, 80) : prettyName(f.file) }));
-    if (files.length && !projSel.value) { setContent(errorsEl, h('div', {}, 'קבצים נשמרים במסמכי פרויקט. בחרו פרויקט, או בטלו את סימון הקבצים.')); return; }
+    if (files.length && !projSel.value) { setContent(errorsEl, h('div', {}, 'קבצים נשמרים במסמכי תיק. בחרו תיק, או בטלו את סימון הקבצים.')); return; }
     saveBtn.disabled = true;
     try {
       const r = await saveSupplierIntake(store, {
@@ -323,7 +323,7 @@ async function renderResult(ctx, stage, source) {
         onProgress: (t) => setContent(progress, t),
       });
       if (source.inboxId) await removeShare(source.inboxId).catch(() => {});
-      const parts = [r.created ? 'נוצר ספק' : (r.filled.length ? 'הספק עודכן' : 'הספק קיים'), r.linked && 'שויך לפרויקט', r.comm && 'סיכום ביומן', r.tasks && `${r.tasks} משימות`, r.docs && `${r.docs} קבצים`, r.alreadyThere && `${r.alreadyThere} קבצים כבר היו בפרויקט ודולגו`].filter(Boolean);
+      const parts = [r.created ? 'נוצר ספק' : (r.filled.length ? 'הספק עודכן' : 'הספק קיים'), r.linked && 'שויך לתיק', r.comm && 'סיכום ביומן', r.tasks && `${r.tasks} משימות`, r.docs && `${r.docs} קבצים`, r.alreadyThere && `${r.alreadyThere} קבצים כבר היו בתיק ודולגו`].filter(Boolean);
       toast(`נשמר: ${parts.join(', ')}`);
       location.hash = projSel.value ? `#/projects/${projSel.value}` : `#/suppliers/${r.supplier.id}`;
     } catch (e) { setContent(errorsEl, h('div', {}, e.message)); saveBtn.disabled = false; setContent(progress); }
@@ -362,13 +362,13 @@ async function renderResult(ctx, stage, source) {
       summaryEl))),
     only(customerOnly, section('הלקוח', h('div', {},
       h('div', { class: 'form-grid' }, field('לשמור אל', matchSel, matchHint)), customerForm))),
-    only(customerOnly, section('פרויקט', h('div', {},
-      h('label', { class: 'field field-check' }, projToggle, h('span', {}, 'ליצור פרויקט חדש ללקוח')), projForm))),
+    only(customerOnly, section('תיק', h('div', {},
+      h('label', { class: 'field field-check' }, projToggle, h('span', {}, 'ליצור תיק חדש ללקוח')), projForm))),
     only(customerOnly, section('בקשות הלקוח (מול הספק)', h('div', {}, reqList,
       h('button', { class: 'link-btn', type: 'button', onclick: () => row(reqList, { title: '' }, false) }, '+ הוספת בקשה'),
-      h('p', { class: 'muted small' }, 'בקשות נשמרות רק כשנוצר פרויקט.')))),
+      h('p', { class: 'muted small' }, 'בקשות נשמרות רק כשנוצר תיק.')))),
     only(supplierOnly, section('הספק', h('div', {},
-      h('div', { class: 'form-grid' }, field('לשמור אל', supMatchSel, supHint), field('פרויקט', projSel, h('span', { class: 'field-hint' }, 'הספק ישויך לפרויקט, והקבצים יישמרו בו'))), supplierForm))),
+      h('div', { class: 'form-grid' }, field('לשמור אל', supMatchSel, supHint), field('תיק', projSel, h('span', { class: 'field-hint' }, 'הספק ישויך לתיק, והקבצים יישמרו בו'))), supplierForm))),
     only(supplierOnly, section('תנאים וסיכום', h('div', {},
       h('label', { class: 'field field-full' }, h('span', { class: 'field-label' }, 'יישמר כסיכום ביומן התקשורת של הספק'), dealBox)))),
     h('div', { class: 'mt' }, section('משימות', h('div', {}, taskList,

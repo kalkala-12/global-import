@@ -9,7 +9,6 @@ export const NAV = [
   { key: 'start', label: 'מה עושים היום?', short: 'מה עושים', icon: 'chat', href: '#/start', ready: true },
   { key: 'home', label: 'לוח בקרה', icon: 'home', href: '#/', ready: true },
   { key: 'customers', label: 'לקוחות', icon: 'users', href: '#/customers', ready: true },
-  { key: 'projects', label: 'פרויקטים', icon: 'folder', href: '#/projects', ready: true },
   { key: 'products', label: 'מוצרים', icon: 'box', href: '#/products', ready: true },
   { key: 'suppliers', label: 'ספקים', icon: 'factory', href: '#/suppliers', ready: true },
   { key: 'tasks', label: 'משימות', icon: 'check', href: '#/tasks', ready: true },
@@ -29,7 +28,7 @@ export const NAV = [
 /** אוספים שנכללים בחיפוש המרכזי */
 const SEARCHABLE = [
   { coll: 'customers', label: 'לקוח', status: 'customers' },
-  { coll: 'projects', label: 'פרויקט', status: 'projects' },
+  { coll: 'projects', label: 'תיק', status: 'projects' },
   { coll: 'suppliers', label: 'ספק', status: 'suppliers' },
   { coll: 'products', label: 'מוצר' },
   { coll: 'tasks', label: 'משימה', status: 'tasks' },
@@ -67,7 +66,7 @@ export function mountLayout(root, { store, storageLabel, onQuickTask }) {
     h('div', { class: 'storage-note' }, storageLabel));
 
   const results = h('div', { class: 'search-results', role: 'listbox', hidden: true });
-  const searchInput = h('input', { type: 'search', placeholder: 'חיפוש לקוח, ספק, פרויקט, מוצר…', 'aria-label': 'חיפוש מרכזי', autocomplete: 'off' });
+  const searchInput = h('input', { type: 'search', placeholder: 'חיפוש לקוח, ספק, תיק, מוצר…', 'aria-label': 'חיפוש מרכזי', autocomplete: 'off' });
   let searchSeq = 0;
   searchInput.addEventListener('input', async () => {
     const q = searchInput.value.trim();
@@ -104,7 +103,7 @@ export function mountLayout(root, { store, storageLabel, onQuickTask }) {
       body: h('div', { class: 'quick-grid' },
         h('a', { class: 'btn btn-primary', href: '#/start', onclick: () => m.close() }, icon('chat', 18), 'מה עושים היום? (מודרך)'),
         h('button', { class: 'btn btn-soft', type: 'button', onclick: () => { m.close(); onQuickTask(); } }, icon('check', 18), 'משימה מהירה'),
-        ...[['#/comms/new', 'תיעוד הודעה'], ['#/whatsapp', 'קליטה מ-WhatsApp'], ['#/customers/new', 'לקוח'], ['#/projects/new', 'פרויקט'], ['#/requests/new', 'בקשת לקוח'], ['#/suppliers/new', 'ספק'], ['#/transactions/new?kind=income', 'הכנסה'], ['#/transactions/new?kind=expense', 'הוצאה']]
+        ...[['#/comms/new', 'תיעוד הודעה'], ['#/whatsapp', 'קליטה מ-WhatsApp'], ['#/customers/new', 'לקוח'], ['#/requests/new', 'בקשת לקוח'], ['#/suppliers/new', 'ספק'], ['#/transactions/new?kind=income', 'הכנסה'], ['#/transactions/new?kind=expense', 'הוצאה']]
           .map(([href, l]) => h('a', { class: 'btn btn-ghost', href, onclick: () => m.close() }, icon('plus', 16), l))),
     });
   } }, icon('plus', 26));

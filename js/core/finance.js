@@ -1,5 +1,5 @@
 /**
- * כספי פרויקט — פונקציות טהורות, נבדקות ב-tests/finance-project.test.js
+ * כספי תיק — פונקציות טהורות, נבדקות ב-tests/finance-project.test.js
  *
  * עקרונות:
  *  - ערך הסחורה הוא של הלקוח מול היצרן, ולעולם אינו הכנסה שלי. הכנסה שלי = עמלה (ושירותים).
@@ -15,7 +15,7 @@ import { allocateByWeights, allocateExpense, perUnit4 } from './profit.js';
 const flatten = (plan) => (plan?.method === 'combined' ? plan.parts : plan ? [plan] : []);
 
 /**
- * עמלה צפויה לפרויקט, מפורקת לפי מוצר.
+ * עמלה צפויה לתיק, מפורקת לפי מוצר.
  * products: [{ id, qty }]
  * selected: Map(productId → { unitPrice4, currency, qty? })  — הצעת הספק שנבחרה ידנית לכל מוצר
  */
@@ -82,10 +82,10 @@ export const isReceived = (t) => isIncome(t) && t.status === 'received';
 export const isPaid = (t) => isExpense(t) && t.status === 'paid';
 
 /**
- * תמונת מצב כספית לפרויקט, בשקלים.
+ * תמונת מצב כספית לתיק, בשקלים.
  * commission: תוצאת projectCommission · planRate6: שער לתכנון (אם המטבע אינו שקל)
- * approvedIlsMinor: עמלה שאושרה ע"י הלקוח (נשמרת בפרויקט ברגע האישור)
- * txs: תנועות כספיות של הפרויקט · allocationMethod: 'value' | 'quantity'
+ * approvedIlsMinor: עמלה שאושרה ע"י הלקוח (נשמרת בתיק ברגע האישור)
+ * txs: תנועות כספיות של התיק · allocationMethod: 'value' | 'quantity'
  */
 export function projectFinance({ commission, planRate6, approvedIlsMinor = null, txs = [], allocationMethod = 'value' }) {
   const t = txs.filter(active);

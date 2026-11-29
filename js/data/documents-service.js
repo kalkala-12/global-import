@@ -28,14 +28,14 @@ export async function addDocumentVersion(store, doc, meta, { label = '', notes =
 
 /** מסמך חדש + גרסה 1 */
 export async function createDocumentWithVersion(store, { projectId, title, type, productId = null, supplierId = null, customerId = null, source = null, chatId = null }, meta, opts = {}) {
-  if (!projectId) throw new Error('מסמך חייב להיות משויך לפרויקט');
+  if (!projectId) throw new Error('מסמך חייב להיות משויך לתיק');
   const doc = await store.create('documents', { projectId, title, type: type || guessDocType(meta.fileName, meta.mime), productId, supplierId, customerId, source, chatId });
   const version = await addDocumentVersion(store, doc, meta, opts);
   return { document: doc, version };
 }
 
 /**
- * מסמכים כפולים באותו פרויקט: אותו שם, אותו מקור (למשל אותה תמונה שנקלטה מ-WhatsApp פעמיים).
+ * מסמכים כפולים באותו תיק: אותו שם, אותו מקור (למשל אותה תמונה שנקלטה מ-WhatsApp פעמיים).
  * מחזיר את העותקים המיותרים. המסמך הוותיק ביותר נשאר.
  */
 export function duplicateDocuments(docs) {
@@ -55,7 +55,7 @@ export function duplicateDocuments(docs) {
   return extra;
 }
 
-/** שמות המסמכים שכבר קיימים בפרויקט (לדילוג על קובץ שכבר נקלט) */
+/** שמות המסמכים שכבר קיימים בתיק (לדילוג על קובץ שכבר נקלט) */
 export async function existingDocTitles(store, projectId) {
   if (!projectId) return new Set();
   return new Set((await store.listWhere('documents', 'projectId', projectId)).map((d) => d.title));

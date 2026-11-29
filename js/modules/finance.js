@@ -65,7 +65,7 @@ export const transactions = makeEntity({
     { name: 'status', label: 'סטטוס', type: 'select', optionsFrom: { field: 'kind', map: { income: STATUSES.income, expense: STATUSES.expense } } },
     { name: 'txDate', label: 'תאריך עסקה', type: 'date', required: true },
     { name: 'paidDate', label: 'תאריך תשלום / קבלה', type: 'date', showIf: (v) => ['received', 'paid'].includes(v.status) },
-    { name: 'projectId', label: 'פרויקט', type: 'ref', ref: 'projects' },
+    { name: 'projectId', label: 'תיק', type: 'ref', ref: 'projects' },
     { name: 'productId', label: 'מוצר (להוצאה ישירה)', type: 'ref', ref: 'products' },
     { name: 'supplierId', label: 'ספק', type: 'ref', ref: 'suppliers' },
     { name: 'paymentMethod', label: 'אמצעי תשלום', type: 'select', options: PAYMENT_METHODS, allowEmpty: true },
@@ -85,7 +85,7 @@ export const transactions = makeEntity({
     if (!['received', 'paid'].includes(data.status)) data.paidDate = null;
     if (data.productId) {
       const p = await ctx.store.get('products', data.productId);
-      if (p && data.projectId && p.projectId !== data.projectId) throw new Error('המוצר שנבחר אינו שייך לפרויקט');
+      if (p && data.projectId && p.projectId !== data.projectId) throw new Error('המוצר שנבחר אינו שייך לתיק');
       if (p && !data.projectId) data.projectId = p.projectId;
     }
     if (data.projectId) data.customerId = (await ctx.store.get('projects', data.projectId))?.customerId || null;
@@ -134,7 +134,7 @@ export async function renderFinance({ store, view }) {
       stat('הוצאות החודש', t.expensesMonth),
       stat('תשלומים פתוחים', t.unpaidExpenses, 'הוצאות שטרם שולמו', t.unpaidExpenses ? 'stat-warn' : ''),
       stat('רווח בפועל השנה', t.actualProfitYear, 'התקבל פחות שולם'),
-      stat('רווח צפוי (פרויקטים פתוחים)', expectedProfit, missingRate ? `${missingRate} פרויקטים בלי שער לתכנון` : 'עמלה צפויה פחות הוצאות'),
+      stat('רווח צפוי (תיקים פתוחים)', expectedProfit, missingRate ? `${missingRate} תיקים בלי שער לתכנון` : 'עמלה צפויה פחות הוצאות'),
       stat('הוצאות השנה', t.expensesYear)),
 
     h('section', { class: 'card' },
@@ -151,19 +151,19 @@ export async function renderFinance({ store, view }) {
           h('tbody', {}, flow.slice().reverse().map((m) => h('tr', {}, h('td', {}, m.month), h('td', { class: 'num' }, ils(m.incomeIlsMinor)), h('td', { class: 'num' }, ils(m.expenseIlsMinor)), h('td', { class: 'num' }, ils(m.netIlsMinor))))))))),
 
     h('section', { class: 'card' },
-      h('h2', {}, 'רווח לפי פרויקט'),
+      h('h2', {}, 'רווח לפי תיק'),
       rows.length ? h('div', { class: 'scroll' }, h('table', { class: 'table' },
-        h('thead', {}, h('tr', {}, ['פרויקט', 'סטטוס', 'עמלה צפויה', 'אושרה', 'חויבה', 'התקבלה', 'לגבייה', 'הוצאות', 'רווח צפוי', 'רווח בפועל'].map((x) => h('th', { scope: 'col' }, x)))),
+        h('thead', {}, h('tr', {}, ['תיק', 'סטטוס', 'עמלה צפויה', 'אושרה', 'חויבה', 'התקבלה', 'לגבייה', 'הוצאות', 'רווח צפוי', 'רווח בפועל'].map((x) => h('th', { scope: 'col' }, x)))),
         h('tbody', {}, rows.map(({ p, f, c }) => h('tr', {},
           h('td', {}, h('a', { class: 'link', href: `#/projects/${p.id}` }, p.name), c.error ? h('div', { class: 'stat-note' }, 'שגיאת מטבע') : null),
           h('td', {}, statusBadge('projects', p.status)),
           ...[f.expectedIlsMinor, f.approvedIlsMinor, f.invoicedIlsMinor, f.receivedIlsMinor, f.outstandingIlsMinor, f.expensesIlsMinor, f.expectedProfitIlsMinor, f.actualProfitIlsMinor]
-            .map((v) => h('td', { class: 'num' }, ils(v)))))))) : h('p', { class: 'muted' }, 'אין פרויקטים.')),
+            .map((v) => h('td', { class: 'num' }, ils(v)))))))) : h('p', { class: 'muted' }, 'אין תיקים.')),
 
     h('section', { class: 'card' },
       h('h2', {}, 'רווח לפי מוצר'),
       productRows.length ? h('div', { class: 'scroll' }, h('table', { class: 'table' },
-        h('thead', {}, h('tr', {}, ['מוצר', 'פרויקט', 'כמות', 'עמלה', 'הוצאות', 'רווח', 'רווח ליחידה'].map((x) => h('th', { scope: 'col' }, x)))),
+        h('thead', {}, h('tr', {}, ['מוצר', 'תיק', 'כמות', 'עמלה', 'הוצאות', 'רווח', 'רווח ליחידה'].map((x) => h('th', { scope: 'col' }, x)))),
         h('tbody', {}, productRows.map((x) => h('tr', {},
           h('td', {}, h('a', { class: 'link', href: `#/products/${x.productId}` }, pById.get(x.productId)?.nameHe || '—')),
           h('td', {}, x.project.name),

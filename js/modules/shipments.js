@@ -43,7 +43,7 @@ export const shipments = makeEntity({
     { label: 'נפח', value: (r) => { const t = shipmentTotals(r); return t.cbm4 ? formatCbm4(t.cbm4) : '—'; }, mobile: false },
   ],
   fields: [
-    { name: 'projectId', label: 'פרויקט', type: 'ref', ref: 'projects', required: true },
+    { name: 'projectId', label: 'תיק', type: 'ref', ref: 'projects', required: true },
     { name: 'supplierId', label: 'ספק (מוצא)', type: 'ref', ref: 'suppliers' },
     { name: 'forwarderId', label: 'חברת שילוח', type: 'ref', ref: 'suppliers', refFilter: (s) => s.kind === 'forwarder', hint: 'ספקים מסוג "חברת שילוח"' },
     { name: 'contactName', label: 'איש קשר' },

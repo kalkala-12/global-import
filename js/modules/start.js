@@ -1,6 +1,6 @@
 /**
  * "מה עושים היום?" — מסך פתיחה מודרך. כותבים מה קרה (או בוחרים), והמערכת מובילה בשאלות,
- * כמה שאלות בכל מסך, עד שכל הרשומות המקושרות נוצרות: לקוח, פרויקט, מוצרים, בקשות, משימות ותיעוד.
+ * כמה שאלות בכל מסך, עד שכל הרשומות המקושרות נוצרות: לקוח, תיק, מוצרים, בקשות, משימות ותיעוד.
  * השמירה עצמה ב-js/data/guided.js.
  */
 import { h, icon, clear } from '../ui/dom.js';
@@ -20,8 +20,8 @@ const ACTIONS = [
   { key: 'order', title: 'לקוח רוצה להזמין משהו', text: 'לקוח חדש או קיים, מה הוא רוצה, ומה עושים הלאה', icon: 'box', flow: orderFlow },
   { key: 'customer', title: 'לקוח חדש (רק פרטים)', text: 'לשמור לקוח שעוד לא ביקש מוצר מסוים', icon: 'users', flow: customerOnlyFlow },
   { key: 'supplierQuote', title: 'קיבלתי הצעת מחיר מספק', text: 'לאיזה מוצר, מאיזה ספק, ובכמה', icon: 'quote', flow: supplierQuoteFlow },
-  { key: 'supplier', title: 'ספק חדש', text: 'מפעל או חברה חדשה, ולאיזה פרויקט', icon: 'factory', flow: supplierFlow },
-  { key: 'update', title: 'עדכון על פרויקט קיים', text: 'הלקוח אישר, הספק התחיל ייצור, משלוח יצא…', icon: 'folder', flow: updateFlow },
+  { key: 'supplier', title: 'ספק חדש', text: 'מפעל או חברה חדשה, ולאיזה תיק', icon: 'factory', flow: supplierFlow },
+  { key: 'update', title: 'עדכון על תיק קיים', text: 'הלקוח אישר, הספק התחיל ייצור, משלוח יצא…', icon: 'folder', flow: updateFlow },
   { key: 'task', title: 'משימה או תזכורת', text: 'משהו שצריך לזכור לעשות', icon: 'check', go: (ctx) => quickAddTask(ctx) },
   { key: 'money', title: 'תשלום או הוצאה', text: 'עמלה שהתקבלה, דוגמית ששילמתי…', icon: 'coin', href: '#/transactions/new?kind=income' },
   { key: 'whatsapp', title: 'הדבקת שיחת WhatsApp', text: 'המערכת שולפת ממנה את הפרטים', icon: 'wa', href: '#/whatsapp' },
@@ -368,37 +368,38 @@ function productsStep() {
   };
 }
 
-function projectStep(store) {
+function projectStep(store, customers = []) {
   return {
-    title: 'לאיזה פרויקט זה שייך?',
-    hint: 'פרויקט = עסקה אחת של הלקוח. אם זו הזמנה חדשה, פותחים פרויקט חדש.',
+    title: 'עד מתי ובאיזו דחיפות?',
+    hint: 'המוצרים נשמרים אצל הלקוח. אפשר להשאיר ריק ולהמשיך.',
     render(state) {
       const box = h('div', {});
       let fieldsEl = null;
-      const suggested = state.products.length > 3 ? `${state.products.length} מוצרים` : state.products.map((p) => p.nameHe).join(' + ');
-      if (!state.projectChoice) state.projectChoice = 'new';
+      const custName = state.customer?.name || customers.find((c) => c.id === state.customerId)?.name || '';
       const draw = async () => {
         const open = state.customerId
-          ? (await store.listWhere('projects', 'customerId', state.customerId)).filter((p) => !PROJECT_PHASES.inactive.includes(p.status)) : [];
+          ? (await store.listWhere('projects', 'customerId', state.customerId)).filter((p) => !p.archivedAt && !PROJECT_PHASES.inactive.includes(p.status))
+            .sort((a, b) => ((a.createdAt || '') < (b.createdAt || '') ? 1 : -1)) : [];
+        // ברירת מחדל: להוסיף לבקשה הפתוחה האחרונה של הלקוח. "פנייה חדשה" רק אם בחרו
+        if (!state.projectChoice || (state.projectChoice !== 'new' && !open.some((p) => p.id === state.projectChoice))) state.projectChoice = open[0]?.id || 'new';
         clear(box);
         if (open.length) {
-          box.append(h('p', { class: 'muted small' }, 'ללקוח יש פרויקטים פתוחים. אפשר להוסיף אליהם, או לפתוח חדש:'),
-            pickList([{ id: 'new' }, ...open], {
+          box.append(h('p', { class: 'muted small' }, 'זה חלק מבקשה שכבר פתוחה אצל הלקוח, או שהוא חזר עם בקשה חדשה (עמלה והזמנה נפרדות)?'),
+            pickList([...open, { id: 'new' }], {
               selected: state.projectChoice,
               onPick: (p) => { if (fieldsEl) state.project = readForm(fieldsEl); state.projectChoice = p.id; draw(); },
-              label: (p) => (p.id === 'new' ? 'פרויקט חדש' : REF_LABEL.projects(p)),
-              sub: (p) => (p.id === 'new' ? 'עסקה חדשה' : p.productType || ''),
+              label: (p) => (p.id === 'new' ? 'פנייה חדשה' : REF_LABEL.projects(p)),
+              sub: (p) => (p.id === 'new' ? 'הלקוח חזר עם בקשה חדשה' : p.productType || ''),
               badge: (p) => (p.id === 'new' ? icon('plus', 18) : statusBadge('projects', p.status)),
             }));
         }
         fieldsEl = null;
         if (state.projectChoice === 'new') {
           fieldsEl = formFields([
-            { name: 'name', label: 'שם הפרויקט', required: true, hint: 'שם קצר שתזהה, למשל "כוסות לאירוע"' },
             { name: 'dueAt', label: 'עד מתי הוא צריך?', type: 'date' },
             { name: 'urgency', label: 'דחיפות', type: 'select', options: URGENCY },
-            { name: 'description', label: 'עוד פרטים על העסקה', type: 'textarea', full: true, rows: 2 },
-          ], { urgency: 'normal', name: suggested, ...(state.project || {}) });
+            { name: 'description', label: 'עוד פרטים', type: 'textarea', full: true, rows: 2 },
+          ], { urgency: 'normal', ...(state.project || {}) });
           box.append(fieldsEl);
         }
       };
@@ -408,8 +409,7 @@ function projectStep(store) {
         collect() {
           if (state.projectChoice === 'new') {
             if (!fieldsEl) throw new Error('רגע, טוען…');
-            state.project = readForm(fieldsEl);
-            if (!state.project.name) throw new Error('תן שם לפרויקט');
+            state.project = { ...readForm(fieldsEl), name: state.project?.name || custName || 'לקוח' };
           }
         },
       };
@@ -478,7 +478,7 @@ function summaryStep(customers, withProject) {
       const tasks = chosenTasks(state);
       const rows = [
         ['לקוח', customerLabel(state, customers)],
-        withProject ? ['פרויקט', state.projectChoice === 'new' ? `חדש: ${state.project?.name}` : 'הוספה לפרויקט קיים'] : null,
+        withProject ? ['שיוך', state.projectChoice === 'new' ? 'בקשה חדשה של הלקוח' : 'נוסף לבקשה הפתוחה'] : null,
         withProject ? ['מוצרים', state.products.map((p) => `${p.nameHe}${p.qty ? ` × ${p.qty.toLocaleString('he-IL')}` : ''}`).join(', ')] : null,
         withProject && state.products.some((p) => p.files?.length) ? ['תמונות', `${state.products.reduce((n, p) => n + (p.files?.length || 0), 0)} קבצים, כל אחד על המוצר שלו`] : null,
         reqs.length ? ['דרישות', reqs.join(' · ')] : null,
@@ -496,7 +496,7 @@ async function orderFlow(ctx) {
   const customers = await store.list('customers');
   runWizard(ctx, {
     title: 'לקוח רוצה להזמין',
-    steps: [customerStep(customers, store), productsStep(), projectStep(store), requestsStep(), nextStep(true), summaryStep(customers, true)],
+    steps: [customerStep(customers, store), productsStep(), projectStep(store, customers), requestsStep(), nextStep(true), summaryStep(customers, true)],
     onSave: async (state) => {
       const r = await saveCustomerFlow(store, {
         customerId: state.customerId, customer: state.customer || {},
@@ -510,11 +510,11 @@ async function orderFlow(ctx) {
       return {
         lines: [
           `${r.customerCreated ? 'לקוח חדש' : 'לקוח'}: ${REF_LABEL.customers(r.customer)}`,
-          `${r.projectCreated ? 'פרויקט חדש' : 'פרויקט'}: ${REF_LABEL.projects(r.project)}`,
+          `${r.projectCreated ? 'תיק חדש' : 'תיק'}: ${REF_LABEL.projects(r.project)}`,
           `${r.products.length} מוצרים`, r.docs ? `${r.docs} תמונות נשמרו במסמכים, כל אחת על המוצר שלה` : null, r.requests ? `${r.requests} בקשות לקוח` : null, r.tasks ? `${r.tasks} משימות` : null, r.comm ? 'תיעוד השיחה ביומן' : null,
         ].filter(Boolean),
-        links: [[`#/projects/${r.project.id}`, 'לפרויקט'], [`#/customers/${r.customer.id}`, 'לכרטיס הלקוח']],
-        next: [r.docs ? 'לשלוח לספקים: בדף הפרויקט, לשונית "מסמכים", נמצאות כל התמונות.' : null, 'כשמגיעה הצעה מספק: "מה עושים היום?" ← "קיבלתי הצעת מחיר מספק".', 'בדף הפרויקט, לשונית "כספים ועמלה": להגדיר שיטת עמלה.'],
+        links: [[`#/customers/${r.customer.id}`, 'לכרטיס הלקוח'], [`#/projects/${r.project.id}`, 'לתיק (כסף והזמנות)']],
+        next: [r.docs ? 'לשלוח לספקים: בדף התיק, לשונית "מסמכים", נמצאות כל התמונות.' : null, 'כשמגיעה הצעה מספק: "מה עושים היום?" ← "קיבלתי הצעת מחיר מספק".', 'בדף התיק, לשונית "כספים ועמלה": להגדיר שיטת עמלה.'],
       };
     },
   });
@@ -547,28 +547,28 @@ async function customerOnlyFlow(ctx) {
   });
 }
 
-/** בחירת פרויקט ואז מוצר מתוכו */
+/** בחירת תיק ואז מוצר מתוכו */
 function projectProductStep(projects, products) {
   return {
     title: 'לאיזה מוצר ההצעה?',
-    hint: 'בחר פרויקט ואז את המוצר. אם המוצר עוד לא קיים, קודם צריך "לקוח רוצה להזמין".',
+    hint: 'בחר תיק ואז את המוצר. אם המוצר עוד לא קיים, קודם צריך "לקוח רוצה להזמין".',
     render(state) {
       const box = h('div', {});
       const open = projects.filter((p) => !PROJECT_PHASES.inactive.includes(p.status));
       const draw = () => {
         clear(box);
-        if (!open.length) { box.append(h('p', { class: 'notice' }, 'אין פרויקטים פתוחים. התחל מ"לקוח רוצה להזמין משהו".')); return; }
+        if (!open.length) { box.append(h('p', { class: 'notice' }, 'אין תיקים פתוחים. התחל מ"לקוח רוצה להזמין משהו".')); return; }
         box.append(pickList(open, { selected: state.projectId, onPick: (p) => { state.projectId = p.id; state.productId = null; draw(); },
           label: (p) => REF_LABEL.projects(p), sub: (p) => p.productType || '', badge: (p) => statusBadge('projects', p.status) }));
         if (state.projectId) {
           const mine = products.filter((x) => x.projectId === state.projectId);
           box.append(h('h3', { class: 'mt' }, 'המוצר'), mine.length
             ? pickList(mine, { selected: state.productId, onPick: (x) => { state.productId = x.id; draw(); }, label: (x) => x.nameHe || x.nameEn, sub: (x) => [x.qty && `${x.qty.toLocaleString('he-IL')}`, x.colors].filter(Boolean).join(' · ') })
-            : h('p', { class: 'notice' }, 'לפרויקט הזה אין מוצרים. הוסף מוצר בדף הפרויקט.'));
+            : h('p', { class: 'notice' }, 'לתיק הזה אין מוצרים. הוסף מוצר בדף התיק.'));
         }
       };
       draw();
-      return { node: box, collect() { if (!state.productId) throw new Error('בחר פרויקט ומוצר'); } };
+      return { node: box, collect() { if (!state.productId) throw new Error('בחר תיק ומוצר'); } };
     },
   };
 }
@@ -690,9 +690,9 @@ async function supplierQuoteFlow(ctx) {
       });
       return {
         lines: [`הצעה מ-${REF_LABEL.suppliers(r.supplier)} על ${r.product.nameHe}: ${formatPrice4(r.quote.unitPrice4, r.quote.currency)} ליחידה`,
-          r.supplierCreated ? 'ספק חדש נשמר' : null, r.linked ? 'הספק שויך לפרויקט' : null, r.tasks ? `${r.tasks} משימות` : null].filter(Boolean),
-        links: [[`#/products/${r.product.id}`, 'להשוואת ההצעות'], r.product.projectId ? [`#/projects/${r.product.projectId}`, 'לפרויקט'] : null].filter(Boolean),
-        next: ['בדף המוצר, "השוואת הצעות ספקים": לבחור את ההצעה הזוכה.', 'אחר כך בפרויקט: "+ הצעה ללקוח".'],
+          r.supplierCreated ? 'ספק חדש נשמר' : null, r.linked ? 'הספק שויך לתיק' : null, r.tasks ? `${r.tasks} משימות` : null].filter(Boolean),
+        links: [[`#/products/${r.product.id}`, 'להשוואת ההצעות'], r.product.projectId ? [`#/projects/${r.product.projectId}`, 'לתיק'] : null].filter(Boolean),
+        next: ['בדף המוצר, "השוואת הצעות ספקים": לבחור את ההצעה הזוכה.', 'אחר כך בתיק: "+ הצעה ללקוח".'],
       };
     },
   });
@@ -706,13 +706,13 @@ async function supplierFlow(ctx) {
     title: 'ספק חדש',
     state: { supplier: { kind: 'manufacturer' } },
     steps: [supplierPickStep([], 'פרטי הספק'), {
-      title: 'לאיזה פרויקט הוא שייך?',
-      hint: 'לא חובה. אם הוא עובד על פרויקט מסוים, בחר אותו.',
+      title: 'לאיזה תיק הוא שייך?',
+      hint: 'לא חובה. אם הוא עובד על תיק מסוים, בחר אותו.',
       skip: () => !open.length,
       render(state) {
         const box = h('div', {});
         const draw = () => clear(box).append(pickList([{ id: '' }, ...open], { selected: state.projectId ?? '', onPick: (p) => { state.projectId = p.id; draw(); },
-          label: (p) => (p.id ? REF_LABEL.projects(p) : 'בלי פרויקט כרגע'), badge: (p) => (p.id ? statusBadge('projects', p.status) : null) }));
+          label: (p) => (p.id ? REF_LABEL.projects(p) : 'בלי תיק כרגע'), badge: (p) => (p.id ? statusBadge('projects', p.status) : null) }));
         draw();
         return { node: box };
       },
@@ -720,7 +720,7 @@ async function supplierFlow(ctx) {
     onSave: async (state) => {
       const s = await saveSupplierOnly(store, { supplier: state.supplier, projectId: state.projectId || null });
       return {
-        lines: [`ספק חדש: ${REF_LABEL.suppliers(s)} (${s.number})`, state.projectId ? 'שויך לפרויקט' : null].filter(Boolean),
+        lines: [`ספק חדש: ${REF_LABEL.suppliers(s)} (${s.number})`, state.projectId ? 'שויך לתיק' : null].filter(Boolean),
         links: [[`#/suppliers/${s.id}`, 'לכרטיס הספק']],
         next: ['כשהוא שולח מחיר: "מה עושים היום?" ← "קיבלתי הצעת מחיר מספק".'],
       };
@@ -734,30 +734,30 @@ async function updateFlow(ctx) {
   const cById = new Map(customers.map((c) => [c.id, c]));
   const open = projects.filter((p) => !PROJECT_PHASES.inactive.includes(p.status)).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
   runWizard(ctx, {
-    title: 'עדכון על פרויקט',
+    title: 'עדכון על תיק',
     steps: [{
-      title: 'על איזה פרויקט?',
+      title: 'על איזה תיק?',
       render(state) {
         const box = h('div', {});
-        const search = h('input', { type: 'search', class: 'start-input', placeholder: 'שם פרויקט או לקוח', autocomplete: 'off' });
+        const search = h('input', { type: 'search', class: 'start-input', placeholder: 'שם תיק או לקוח', autocomplete: 'off' });
         const list = h('div', {});
         const draw = () => {
           const t = search.value.trim().toLowerCase();
           const found = open.filter((p) => !t || [p.name, p.number, cById.get(p.customerId)?.name].some((v) => v && v.toLowerCase().includes(t))).slice(0, 10);
-          clear(list).append(found.length ? pickList(found, { selected: state.projectId, onPick: (p) => { state.projectId = p.id; draw(); }, label: (p) => REF_LABEL.projects(p), sub: (p) => cById.get(p.customerId)?.name || '', badge: (p) => statusBadge('projects', p.status) }) : h('p', { class: 'muted' }, 'אין פרויקטים פתוחים מתאימים.'));
+          clear(list).append(found.length ? pickList(found, { selected: state.projectId, onPick: (p) => { state.projectId = p.id; draw(); }, label: (p) => REF_LABEL.projects(p), sub: (p) => cById.get(p.customerId)?.name || '', badge: (p) => statusBadge('projects', p.status) }) : h('p', { class: 'muted' }, 'אין תיקים פתוחים מתאימים.'));
         };
         search.addEventListener('input', draw);
         draw();
         box.append(search, list);
-        return { node: box, collect() { if (!state.projectId) throw new Error('בחר פרויקט'); } };
+        return { node: box, collect() { if (!state.projectId) throw new Error('בחר תיק'); } };
       },
     }, {
       title: 'מה קרה?',
-      hint: 'בחר את השלב החדש של הפרויקט, וכתוב בקצרה מה קרה.',
+      hint: 'בחר את השלב החדש של התיק, וכתוב בקצרה מה קרה.',
       render(state) {
         const p = projects.find((x) => x.id === state.projectId);
         const f = formFields([
-          { name: 'status', label: 'הפרויקט עכשיו בשלב', type: 'select', options: STATUSES.projects },
+          { name: 'status', label: 'התיק עכשיו בשלב', type: 'select', options: STATUSES.projects },
           { name: 'partyType', label: 'מי עדכן?', type: 'select', options: [{ key: 'customer', label: 'הלקוח' }, { key: 'supplier', label: 'הספק' }] },
           { name: 'note', label: 'מה קרה', type: 'textarea', full: true, rows: 3 },
           { name: 'channel', label: 'דרך', type: 'select', options: COMM_CHANNELS },
@@ -770,8 +770,8 @@ async function updateFlow(ctx) {
     onSave: async (state) => {
       const r = await saveProjectUpdate(store, { projectId: state.projectId, status: state.u.status, note: state.u.note, channel: state.u.channel, partyType: state.u.partyType, task: state.u.taskTitle ? { title: state.u.taskTitle, dueAt: state.u.taskDue } : null });
       return {
-        lines: [r.statusChanged ? `הפרויקט עבר לשלב: ${STATUSES.projects.find((s) => s.key === r.project.status)?.label}` : null, r.comm ? 'העדכון נרשם ביומן התקשורת' : null, r.task ? `משימה: ${r.task.title}` : null].filter(Boolean),
-        links: [[`#/projects/${r.project.id}`, 'לפרויקט']],
+        lines: [r.statusChanged ? `התיק עבר לשלב: ${STATUSES.projects.find((s) => s.key === r.project.status)?.label}` : null, r.comm ? 'העדכון נרשם ביומן התקשורת' : null, r.task ? `משימה: ${r.task.title}` : null].filter(Boolean),
+        links: [[`#/projects/${r.project.id}`, 'לתיק']],
       };
     },
   });

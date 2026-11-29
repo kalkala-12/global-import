@@ -1,8 +1,8 @@
 /**
  * שיחות WhatsApp:
  *  - ייבוא קובץ "ייצוא צ'אט" (txt, או ZIP עם מדיה) מאייפון ומאנדרואיד, או הדבקה של הודעות שהועתקו.
- *  - קישור השיחה ללקוח / ספק / פרויקט, ותצוגה כציר זמן של שיחה.
- *  - קבצי המדיה נשמרים, ואם נבחר פרויקט — גם כמסמכים עם גרסאות.
+ *  - קישור השיחה ללקוח / ספק / תיק, ותצוגה כציר זמן של שיחה.
+ *  - קבצי המדיה נשמרים, ואם נבחר תיק — גם כמסמכים עם גרסאות.
  *  - שיתוף ישיר מהטלפון (Web Share Target, אנדרואיד) אל ‎#/whatsapp/share.
  * המערכת לא מתחברת ל-WhatsApp ולא שולחת הודעות. זה תיעוד של מה שייצאת.
  */
@@ -37,15 +37,15 @@ async function linkOptions(store) {
   };
 }
 
-/** בחירת קישור: צד (לקוח / ספק / ללא), הרשומה, ופרויקט */
+/** בחירת קישור: צד (לקוח / ספק / ללא), הרשומה, ותיק */
 function linkPicker(opts, values = {}) {
   const sel = (id, items, label, current, empty) => h('select', { id }, h('option', { value: '' }, empty),
     items.map((r) => h('option', { value: r.id, selected: r.id === current || null }, label(r))));
   const party = h('select', { id: 'wa-party' },
-    [['customer', 'לקוח'], ['supplier', 'ספק'], ['', 'ללא (רק פרויקט / לא מקושר)']].map(([k, l]) => h('option', { value: k, selected: (values.partyType ?? 'customer') === k || null }, l)));
+    [['customer', 'לקוח'], ['supplier', 'ספק'], ['', 'ללא (רק תיק / לא מקושר)']].map(([k, l]) => h('option', { value: k, selected: (values.partyType ?? 'customer') === k || null }, l)));
   const customer = sel('wa-customer', opts.customers, REF_LABEL.customers, values.customerId, '— בחירת לקוח —');
   const supplier = sel('wa-supplier', opts.suppliers, REF_LABEL.suppliers, values.supplierId, '— בחירת ספק —');
-  const project = sel('wa-project', opts.projects, REF_LABEL.projects, values.projectId, '— ללא פרויקט —');
+  const project = sel('wa-project', opts.projects, REF_LABEL.projects, values.projectId, '— ללא תיק —');
   const field = (lbl, el) => h('label', { class: 'field' }, h('span', { class: 'field-label' }, lbl), el);
   const fc = field('לקוח', customer); const fs = field('ספק', supplier);
   const sync = () => { fc.hidden = party.value !== 'customer'; fs.hidden = party.value !== 'supplier'; };
@@ -55,7 +55,7 @@ function linkPicker(opts, values = {}) {
     if (p?.customerId && party.value === 'customer' && !customer.value) customer.value = p.customerId;
   });
   sync();
-  const el = h('div', { class: 'form-grid' }, field('השיחה היא עם', party), fc, fs, field('פרויקט', project));
+  const el = h('div', { class: 'form-grid' }, field('השיחה היא עם', party), fc, fs, field('תיק', project));
   return {
     el, project,
     value: () => ({
@@ -75,7 +75,7 @@ function linkChips(chat, refs) {
   };
   add('customers', chat.customerId, 'customers', 'לקוח');
   add('suppliers', chat.supplierId, 'suppliers', 'ספק');
-  add('projects', chat.projectId, 'projects', 'פרויקט');
+  add('projects', chat.projectId, 'projects', 'תיק');
   return chips.length ? h('div', { class: 'chips' }, chips) : h('span', { class: 'badge badge-warn' }, 'לא מקושרת');
 }
 
@@ -119,7 +119,7 @@ export async function renderChats(ctx) {
       h('span', { class: 'wa-avatar', 'aria-hidden': 'true' }, icon('wa', 20)),
       h('span', { class: 'cell-main' }, h('strong', { dir: 'auto' }, c.title),
         h('small', { class: 'muted' }, `${c.messageCount} הודעות${c.mediaCount ? ` · ${c.mediaCount} קבצים` : ''} · ${fmtDate(c.firstAt)}–${fmtDate(c.lastAt)}`)),
-      linkChips(c, refs))) : [emptyState(chats.length ? 'לא נמצאו שיחות' : 'עדיין לא יובאו שיחות', chats.length ? null : 'מייבאים קובץ "ייצוא צ\'אט" מ-WhatsApp, ומקשרים אותו ללקוח, לספק או לפרויקט.')]);
+      linkChips(c, refs))) : [emptyState(chats.length ? 'לא נמצאו שיחות' : 'עדיין לא יובאו שיחות', chats.length ? null : 'מייבאים קובץ "ייצוא צ\'אט" מ-WhatsApp, ומקשרים אותו ללקוח, לספק או לתיק.')]);
   };
   q.addEventListener('input', draw);
   draw();
@@ -276,8 +276,8 @@ async function renderPreview(ctx, stage, source, { target, query, pasted = false
   });
   const saveDocs = h('input', { type: 'checkbox', id: 'wa-docs' });
   const docsField = h('label', { class: 'field field-check field-full', for: 'wa-docs' }, saveDocs,
-    h('span', {}, 'לשמור כל תמונה וקובץ גם כמסמך בפרויקט (גרסה 1, עם קישור לספק / ללקוח)'),
-    h('span', { class: 'field-hint' }, 'בלי פרויקט הקבצים נשמרים בתוך השיחה בלבד. אפשר תמיד לשמור קובץ בודד כמסמך מתוך השיחה.'));
+    h('span', {}, 'לשמור כל תמונה וקובץ גם כמסמך בתיק (גרסה 1, עם קישור לספק / ללקוח)'),
+    h('span', { class: 'field-hint' }, 'בלי תיק הקבצים נשמרים בתוך השיחה בלבד. אפשר תמיד לשמור קובץ בודד כמסמך מתוך השיחה.'));
   const syncDocs = () => { saveDocs.disabled = !link.project.value; if (!link.project.value) saveDocs.checked = false; };
   link.project.addEventListener('change', syncDocs);
   syncDocs();
@@ -569,7 +569,7 @@ async function shareToComm(ctx, it) {
     actions: [{ label: 'ביטול', onClick: (c) => c() }, { label: 'שמירה', primary: true, onClick: async (close) => {
       const lv = link.value();
       if (!content.value.trim() && !(it.files || []).length) { setContent(errorsEl, h('div', {}, 'אין תוכן לשמירה')); return; }
-      if (!lv.customerId && !lv.supplierId && !lv.projectId && !contact.value.trim()) { setContent(errorsEl, h('div', {}, 'יש לבחור לקוח, ספק או פרויקט, או לרשום שם איש קשר')); return; }
+      if (!lv.customerId && !lv.supplierId && !lv.projectId && !contact.value.trim()) { setContent(errorsEl, h('div', {}, 'יש לבחור לקוח, ספק או תיק, או לרשום שם איש קשר')); return; }
       try {
         const attachments = [];
         for (const f of it.files || []) attachments.push({ ...(await store.saveFile(f)), at: new Date().toISOString() });
@@ -589,7 +589,7 @@ async function shareToComm(ctx, it) {
   });
 }
 
-/* ===================== חלק בכרטיס לקוח / ספק / פרויקט ===================== */
+/* ===================== חלק בכרטיס לקוח / ספק / תיק ===================== */
 export async function chatsSection(store, filter, importHref) {
   const chats = (await store.list('whatsapp_chats')).filter(filter).sort((a, b) => ((a.lastAt || '') < (b.lastAt || '') ? 1 : -1));
   return section(`שיחות WhatsApp (${chats.length})`, chats.length ? h('ul', { class: 'mini-list' }, chats.map((c) => h('li', {}, h('a', { href: `#/whatsapp/${c.id}` },

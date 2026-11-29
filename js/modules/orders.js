@@ -1,5 +1,5 @@
 /**
- * הזמנות מספקים. הזמנה נוצרת מתוך פרויקט, עם הפריטים מהצעות הספק שנבחרו.
+ * הזמנות מספקים. הזמנה נוצרת מתוך תיק, עם הפריטים מהצעות הספק שנבחרו.
  * שים לב: בעסקת תיווך הלקוח משלם ליצרן — ערך ההזמנה אינו הכנסה ואינו הוצאה שלי.
  */
 import { h, icon, fmtDate, todayIso } from '../ui/dom.js';
@@ -12,7 +12,7 @@ import { depositMinor } from '../core/deposit.js';
 const CUR = Object.values(CURRENCIES).map((c) => ({ key: c.code, label: c.code }));
 export const orderTotal = (o) => sumMinor((o.items || []).map((l) => (l.qty && l.unitPrice4 !== null && l.unitPrice4 !== undefined ? goodsValueMinor(l.qty, l.unitPrice4, o.currency) : 0)));
 
-/** פתיחת הזמנה מפרויקט: בחירת ספק, פריטים מהצעותיו הנבחרות */
+/** פתיחת הזמנה מתיק: בחירת ספק, פריטים מהצעותיו הנבחרות */
 export async function createOrderFromProject(store, project) {
   const [links, suppliers, products, quotes] = await Promise.all([
     store.list('project_suppliers'), store.list('suppliers'), store.list('products'), store.list('supplier_quotes'),
@@ -22,7 +22,7 @@ export async function createOrderFromProject(store, project) {
   const supIds = [...new Set([...links.filter((l) => l.projectId === project.id && !l.archivedAt).map((l) => l.supplierId), ...selected.map((q) => q.supplierId)])];
   const opts = supIds.map((id) => suppliers.find((s) => s.id === id)).filter(Boolean)
     .map((s) => ({ key: s.id, label: `${REF_LABEL.suppliers(s)} (${selected.filter((q) => q.supplierId === s.id).length} הצעות נבחרות)` }));
-  if (!opts.length) { toast('אין ספקים משויכים לפרויקט', 'danger'); return; }
+  if (!opts.length) { toast('אין ספקים משויכים לתיק', 'danger'); return; }
   modalForm({
     title: 'הזמנה חדשה מספק',
     fields: [{ name: 'supplierId', label: 'ספק', type: 'select', options: opts, required: true }],
@@ -63,7 +63,7 @@ export const orders = makeEntity({
     { label: 'מוכן עד', value: (r) => fmtDate(r.expectedReadyAt), mobile: false },
   ],
   fields: [
-    { name: 'projectId', label: 'פרויקט', type: 'ref', ref: 'projects', required: true },
+    { name: 'projectId', label: 'תיק', type: 'ref', ref: 'projects', required: true },
     { name: 'supplierId', label: 'ספק', type: 'ref', ref: 'suppliers', required: true },
     { name: 'status', label: 'סטטוס', type: 'status', statusCollection: 'orders' },
     { name: 'currency', label: 'מטבע', type: 'select', options: CUR },

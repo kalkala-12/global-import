@@ -40,9 +40,9 @@ async function createProduct(store, projectId, p) {
 }
 
 /**
- * לקוח (חדש/קיים) → פרויקט (חדש/קיים, או בלי) → מוצרים → בקשות → משימות → תיעוד שיחה.
- * @param data.projectId   פרויקט קיים להוסיף אליו, או null
- * @param data.project     { name, dueAt, urgency, description } לפרויקט חדש, או null (רק לקוח)
+ * לקוח (חדש/קיים) → תיק (חדש/קיים, או בלי) → מוצרים → בקשות → משימות → תיעוד שיחה.
+ * @param data.projectId   תיק קיים להוסיף אליו, או null
+ * @param data.project     { name, dueAt, urgency, description } לתיק חדש, או null (רק לקוח)
  * @param data.products    [{ nameHe, qty, unit, colors, ... }]
  * @param data.requests    [{ title, mandatory }]
  * @param data.tasks       [{ title, dueAt }]
@@ -56,14 +56,17 @@ export async function saveCustomerFlow(store, { customerId = null, customer = {}
 
   if (projectId) {
     report.project = await store.get('projects', projectId);
-    if (!report.project) throw new Error('הפרויקט לא נמצא');
-    if (report.project.customerId !== cid) throw new Error('הפרויקט שייך ללקוח אחר');
+    if (!report.project) throw new Error('התיק לא נמצא');
+    if (report.project.customerId !== cid) throw new Error('התיק שייך ללקוח אחר');
   } else if (project) {
-    if (!project.name) throw new Error('חסר שם לפרויקט');
+    if (!project.name) throw new Error('חסר שם לתיק');
     const qty = products.reduce((s, p) => s + (Number(p.qty) || 0), 0);
+    // תיק שני ואילך של אותו לקוח: "שם · פנייה N", כדי שיהיה אפשר להבדיל
+    const prev = (await store.listWhere('projects', 'customerId', cid)).length;
+    const name = prev && project.name === report.customer.name ? `${project.name} · פנייה ${prev + 1}` : project.name;
     report.project = await store.create('projects', {
       status: 'requirements', urgency: project.urgency || 'normal', openedAt: localToday(), budgetCurrency: 'USD', allocationMethod: 'value',
-      name: project.name, customerId: cid, dueAt: project.dueAt || null, plannedQty: qty || null,
+      name, customerId: cid, dueAt: project.dueAt || null, plannedQty: qty || null,
       productType: products.map((p) => p.nameHe).filter(Boolean).join(', '), description: project.description || '',
     });
     report.projectCreated = true;
@@ -112,7 +115,7 @@ export async function saveCustomerFlow(store, { customerId = null, customer = {}
 }
 
 /**
- * הצעת מחיר מספק: ספק (חדש/קיים, משויך לפרויקט אם עוד לא) → הצעה על מוצר → משימות.
+ * הצעת מחיר מספק: ספק (חדש/קיים, משויך לתיק אם עוד לא) → הצעה על מוצר → משימות.
  * @param data.quote { unitPrice4, currency, qty, moq, leadTimeDays, sampleCostMinor, validUntil, paymentTerms, notes }
  */
 export async function saveSupplierQuoteFlow(store, { supplierId = null, supplier = {}, productId, quote = {}, tasks = [] }) {
@@ -162,10 +165,10 @@ export async function saveSupplierOnly(store, { supplier = {}, projectId = null 
   return rec;
 }
 
-/** עדכון על פרויקט קיים: סטטוס חדש, תיעוד מה קרה, ומשימה להמשך */
+/** עדכון על תיק קיים: סטטוס חדש, תיעוד מה קרה, ומשימה להמשך */
 export async function saveProjectUpdate(store, { projectId, status = null, note = '', channel = 'phone', partyType = 'customer', task = null }) {
   const project = await store.get('projects', projectId);
-  if (!project) throw new Error('יש לבחור פרויקט');
+  if (!project) throw new Error('יש לבחור תיק');
   const report = { project, statusChanged: false, comm: null, task: null };
   if (status && status !== project.status) { report.project = await store.update('projects', projectId, { status }); report.statusChanged = true; }
   if (note.trim()) {

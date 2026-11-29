@@ -1,5 +1,5 @@
 /**
- * מסמכים וקבצים — כל פרויקט הוא תיקייה דיגיטלית.
+ * מסמכים וקבצים — כל תיק הוא תיקייה דיגיטלית.
  *  - כל העלאה היא גרסה חדשה. גרסאות קודמות לא נמחקות ולא נדרסות.
  *  - לכל גרסה: שם קובץ, תאריך, מי העלה, הערות, מאושרת?, נשלחה לספק?
  *  - עד לחיבור Firebase Storage הקבצים נשמרים בדפדפן (IndexedDB).
@@ -14,14 +14,14 @@ const typeLabel = (k) => DOC_TYPES.find((t) => t.key === k)?.label || '—';
 const sizeLabel = (b) => (b > 1048576 ? `${(b / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(b / 1024))}KB`);
 /**
  * מודאל העלאה: מסמך חדש (כולל גרסה 1) או גרסה חדשה למסמך קיים.
- * presetFile: קובץ שכבר נבחר (משיתוף מהטלפון או מהודעת WhatsApp) — אז אפשר גם לבחור "גרסה חדשה למסמך קיים" בפרויקט.
+ * presetFile: קובץ שכבר נבחר (משיתוף מהטלפון או מהודעת WhatsApp) — אז אפשר גם לבחור "גרסה חדשה למסמך קיים" בתיק.
  * preset: { type, productId, supplierId, customerId, title, label, notes, source, chatId }
  */
 export function uploadDialog(store, { projectId = null, document: doc = null, projects = [], preset = {}, presetFile = null, onDone }) {
   const file = presetFile ? null : h('input', { type: 'file', id: 'up-file', required: true, 'aria-label': 'בחירת קובץ' });
   const title = h('input', { type: 'text', id: 'up-title', value: doc?.title || preset.title || (presetFile ? presetFile.name.replace(/\.[^.]+$/, '') : ''), placeholder: 'שם המסמך' });
   const type = h('select', { id: 'up-type' }, DOC_TYPES.map((t) => h('option', { value: t.key, selected: (doc?.type || preset.type || (presetFile ? guessType(presetFile.name, presetFile.type) : null)) === t.key || null }, t.label)));
-  const proj = h('select', { id: 'up-project' }, h('option', { value: '' }, '— בחירת פרויקט —'),
+  const proj = h('select', { id: 'up-project' }, h('option', { value: '' }, '— בחירת תיק —'),
     projects.map((p) => h('option', { value: p.id, selected: p.id === projectId || null }, REF_LABEL.projects(p))));
   const target = h('select', { id: 'up-target' }, h('option', { value: '' }, 'מסמך חדש'));
   const label = h('input', { type: 'text', id: 'up-label', value: preset.label || '', placeholder: 'למשל: תיקון צבע, שינוי מידות, אישור לקוח' });
@@ -49,7 +49,7 @@ export function uploadDialog(store, { projectId = null, document: doc = null, pr
   newOnly.push(...[titleField, typeField].filter(Boolean));
   const body = h('form', { class: 'form' }, h('div', { class: 'form-grid' },
     presetFile ? h('div', { class: 'field field-full' }, h('span', { class: 'field-label' }, 'קובץ'), h('div', { class: 'file-chip', dir: 'auto' }, icon('file', 16), presetFile.name)) : field('קובץ (אפשר גם לצלם מהטלפון)', file, true),
-    doc || projectId ? null : field('פרויקט', proj),
+    doc || projectId ? null : field('תיק', proj),
     targetField, titleField, typeField,
     field('תיאור הגרסה', label, true),
     field('הערות', notes, true)), errorsEl);
@@ -66,7 +66,7 @@ export function uploadDialog(store, { projectId = null, document: doc = null, pr
       const errs = [];
       if (!f) errs.push('יש לבחור קובץ');
       if (!doc && !existingId && !title.value.trim()) errs.push('יש להזין שם מסמך');
-      if (!pid) errs.push('יש לבחור פרויקט');
+      if (!pid) errs.push('יש לבחור תיק');
       setContent(errorsEl, errs.map((e) => h('div', {}, e)));
       if (errs.length) return;
       busy = true;
@@ -121,7 +121,7 @@ export const documents = makeEntity({
   fields: [
     { name: 'title', label: 'שם המסמך', required: true, full: true },
     { name: 'type', label: 'סוג', type: 'select', options: DOC_TYPES },
-    { name: 'projectId', label: 'פרויקט', type: 'ref', ref: 'projects', required: true },
+    { name: 'projectId', label: 'תיק', type: 'ref', ref: 'projects', required: true },
     { name: 'productId', label: 'מוצר', type: 'ref', ref: 'products' },
     { name: 'supplierId', label: 'ספק', type: 'ref', ref: 'suppliers' },
     { name: 'notes', label: 'הערות', type: 'textarea', full: true },
@@ -169,7 +169,7 @@ export const documents = makeEntity({
   },
 });
 
-/** חלק "מסמכים" בכרטיס פרויקט */
+/** חלק "מסמכים" בכרטיס תיק */
 export async function projectDocumentsSection(store, project, rerender) {
   const docs = (await store.list('documents')).filter((d) => d.projectId === project.id).sort((a, b) => ((a.lastUploadAt || a.createdAt) < (b.lastUploadAt || b.createdAt) ? 1 : -1));
   const versions = await store.list('document_versions');
@@ -198,13 +198,13 @@ const galleryUrls = new Set();
 window.addEventListener('hashchange', () => { for (const u of galleryUrls) URL.revokeObjectURL(u); galleryUrls.clear(); });
 
 /**
- * כל הקבצים שנשמרו עם הספק או הלקוח (מקליטת WhatsApp, מהעלאה, ממסך "מה עושים היום?"), מכל הפרויקטים.
+ * כל הקבצים שנשמרו עם הספק או הלקוח (מקליטת WhatsApp, מהעלאה, ממסך "מה עושים היום?"), מכל התיקים.
  * תמונות מוצגות כגלריה. כל תמונה נטענת רק כשהיא נכנסת למסך, כדי לא להוריד 77 תמונות בבת אחת.
  */
 export async function partyFilesSection(store, { field, id, title = 'תמונות וקבצים' }) {
   const [docs, versions, projects] = await Promise.all([store.list('documents'), store.list('document_versions'), store.list('projects')]);
   const mine = docs.filter((d) => d[field] === id).sort((a, b) => ((a.lastUploadAt || a.createdAt) < (b.lastUploadAt || b.createdAt) ? 1 : -1));
-  if (!mine.length) return section(`${title} (0)`, h('p', { class: 'muted' }, 'עדיין לא נשמרו קבצים. הם נכנסים לכאן מ"קליטה מ-WhatsApp", או כשמעלים קובץ לפרויקט ובוחרים את הספק.'));
+  if (!mine.length) return section(`${title} (0)`, h('p', { class: 'muted' }, 'עדיין לא נשמרו קבצים. הם נכנסים לכאן מ"קליטה מ-WhatsApp", או כשמעלים קובץ לתיק ובוחרים את הספק.'));
   const latest = new Map();
   for (const v of versions) {
     const cur = latest.get(v.documentId);

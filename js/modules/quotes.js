@@ -1,5 +1,5 @@
 /**
- * הצעות מחיר ללקוחות: נבנות מהפרויקט (מוצרים + הצעות ספק נבחרות + עמלה), נערכות, ומודפסות / נשמרות כ-PDF בעברית.
+ * הצעות מחיר ללקוחות: נבנות מהתיק (מוצרים + הצעות ספק נבחרות + עמלה), נערכות, ומודפסות / נשמרות כ-PDF בעברית.
  * "נשלחה" ו"נפתחה" מסומנים ידנית — המערכת לא שולחת הודעות.
  */
 import { h, icon, fmtDate, todayIso } from '../ui/dom.js';
@@ -19,7 +19,7 @@ export function grandTotal(r) {
   return r.showCommission ? t.totalMinor : t.goodsMinor + t.extrasMinor;
 }
 
-/** יצירת טיוטת הצעה מתוך פרויקט */
+/** יצירת טיוטת הצעה מתוך תיק */
 export async function createQuoteFromProject(store, projectId) {
   const pf = await loadProjectFinance(store, projectId);
   if (pf.commission.error) throw new Error(pf.commission.error);
@@ -64,7 +64,7 @@ export const quotes = makeEntity({
   ],
   fields: [
     { name: 'title', label: 'כותרת', full: true },
-    { name: 'projectId', label: 'פרויקט', type: 'ref', ref: 'projects', required: true },
+    { name: 'projectId', label: 'תיק', type: 'ref', ref: 'projects', required: true },
     { name: 'status', label: 'סטטוס', type: 'status', statusCollection: 'customer_quotes' },
     { name: 'currency', label: 'מטבע', type: 'select', options: CUR },
     { name: 'issuedAt', label: 'תאריך', type: 'date' },
@@ -87,7 +87,7 @@ export const quotes = makeEntity({
     if (q.status !== 'accepted') return;
     const pf = await loadProjectFinance(ctx.store, q.projectId);
     if (!pf) return;
-    const ok = await confirmDialog({ title: 'הלקוח אישר את ההצעה', text: 'לעדכן את הפרויקט לסטטוס "אושר" ולרשום את העמלה כמאושרת? (אפשר לשנות את הסכום בשלב הבא)', confirmLabel: 'כן, לעדכן' });
+    const ok = await confirmDialog({ title: 'הלקוח אישר את ההצעה', text: 'לעדכן את התיק לסטטוס "אושר" ולרשום את העמלה כמאושרת? (אפשר לשנות את הסכום בשלב הבא)', confirmLabel: 'כן, לעדכן' });
     if (!ok) return;
     if (!['approved', 'ordering', 'sampling', 'pre_production', 'production', 'qc', 'ready_to_ship', 'shipping', 'arrived', 'delivered', 'financial_close', 'done'].includes(pf.project.status)) {
       await ctx.store.update('projects', pf.project.id, { status: 'approved' });

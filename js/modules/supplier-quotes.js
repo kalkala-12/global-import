@@ -74,7 +74,7 @@ export const supplierQuotes = makeEntity({
     { name: 'status', label: 'סטטוס', type: 'status', statusCollection: 'supplier_quotes' },
     { name: 'notes', label: 'הערות', type: 'textarea', full: true },
   ],
-  extraLabels: { selectedAt: 'תאריך בחירה', projectId: 'פרויקט' },
+  extraLabels: { selectedAt: 'תאריך בחירה', projectId: 'תיק' },
   validate: (d) => [
     ...(d.unitPrice4 === 0 ? ['מחיר יחידה חייב להיות גדול מאפס'] : []),
     ...(d.depositPercent !== null && d.depositPercent !== undefined && d.depositPercent !== '' && (Number(d.depositPercent) < 0 || Number(d.depositPercent) > 100) ? ['מקדמה צריכה להיות בין 0 ל-100 אחוז'] : []),

@@ -1,5 +1,5 @@
 /**
- * טעינת נתוני כספים של פרויקט וחישובם — משותף לכרטיס פרויקט, כרטיס מוצר, מסך כספים וכרטיס לקוח.
+ * טעינת נתוני כספים של תיק וחישובם — משותף לכרטיס תיק, כרטיס מוצר, מסך כספים וכרטיס לקוח.
  * כאן גם עורך שיטת העמלה ורישום "עמלה אושרה".
  */
 import { h } from '../ui/dom.js';
@@ -11,7 +11,7 @@ import { CURRENCIES, parseMinor, scaledToString, formatMinor, formatPrice4 } fro
 
 const CUR = Object.values(CURRENCIES).map((c) => ({ key: c.code, label: c.code }));
 
-/** טוען הכול פעם אחת ומחשב לכל הפרויקטים (יעיל למסך כספים) */
+/** טוען הכול פעם אחת ומחשב לכל התיקים (יעיל למסך כספים) */
 export async function loadAllFinance(store) {
   const [projects, products, quotes, txs] = await Promise.all([
     store.list('projects', { includeArchived: true }), store.list('products'), store.list('supplier_quotes'), store.list('financial_transactions'),
@@ -66,7 +66,7 @@ export function editCommissionPlan(store, project, onDone) {
   const methodOpts = Object.entries(COMMISSION_METHODS).map(([key, label]) => ({ key, label }));
   const is = (...m) => (v) => m.includes(v.method);
   modalForm({
-    title: 'שיטת עמלה לפרויקט',
+    title: 'שיטת עמלה לתיק',
     fields: [
       { name: 'method', label: 'שיטה', type: 'select', options: methodOpts },
       { name: 'currency', label: 'מטבע הסכומים', type: 'select', options: CUR, hint: 'צריך להיות זהה למטבע הצעות הספק' },

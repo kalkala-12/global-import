@@ -8,7 +8,7 @@ import { RECURRENCE } from '../core/automation-rules.js';
 
 const prLabel = (k) => PRIORITY.find((p) => p.key === k)?.label || '—';
 
-/** הלקוח של משימה שמקושרת לפרויקט נגזר מהפרויקט — מקור אמת אחד */
+/** הלקוח של משימה שמקושרת לתיק נגזר מהתיק — מקור אמת אחד */
 export async function linkTaskToProject(data, store) {
   if (data.projectId) {
     const p = await store.get('projects', data.projectId);
@@ -73,8 +73,8 @@ export const tasks = makeEntity({
     { name: 'dueAt', label: 'תאריך יעד', type: 'date' },
     { name: 'priority', label: 'עדיפות', type: 'select', options: PRIORITY },
     { name: 'status', label: 'סטטוס', type: 'status', statusCollection: 'tasks' },
-    { name: 'projectId', label: 'פרויקט', type: 'ref', ref: 'projects' },
-    { name: 'customerId', label: 'לקוח', type: 'ref', ref: 'customers', hint: 'אם נבחר פרויקט — הלקוח נקבע לפי הפרויקט' },
+    { name: 'projectId', label: 'תיק', type: 'ref', ref: 'projects' },
+    { name: 'customerId', label: 'לקוח', type: 'ref', ref: 'customers', hint: 'אם נבחר תיק — הלקוח נקבע לפי התיק' },
     { name: 'supplierId', label: 'ספק', type: 'ref', ref: 'suppliers' },
     { name: 'productId', label: 'מוצר', type: 'ref', ref: 'products' },
     { name: 'recurrence', label: 'משימה חוזרת', type: 'select', options: RECURRENCE, hint: 'כשהמשימה תסומן כהושלמה — תיווצר הבאה בתור' },
@@ -105,7 +105,7 @@ export async function quickAddTask(ctx, preset = {}) {
     fields: [
       { name: 'title', label: 'מה צריך לעשות?', required: true, full: true },
       { name: 'dueAt', label: 'עד מתי', type: 'date' },
-      { name: 'projectId', label: 'פרויקט', type: 'select', allowEmpty: true, options: projects.map((p) => ({ key: p.id, label: REF_LABEL.projects(p) })) },
+      { name: 'projectId', label: 'תיק', type: 'select', allowEmpty: true, options: projects.map((p) => ({ key: p.id, label: REF_LABEL.projects(p) })) },
     ],
     values: { dueAt: localToday(), ...preset },
     submitLabel: 'הוספה',

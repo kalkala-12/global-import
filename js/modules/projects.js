@@ -1,4 +1,4 @@
-/** פרויקטים: כל דרישה עסקית של לקוח. מרכז את המוצרים, הספקים, הבקשות והמשימות. */
+/** תיקים: כל דרישה עסקית של לקוח. מרכז את המוצרים, הספקים, הבקשות והמשימות. */
 import { h, icon, fmtDate, todayIso } from '../ui/dom.js';
 import { statusBadge, toast, confirmDialog } from '../ui/components.js';
 import { makeEntity, section, modalForm, miniList, REF_LABEL, refLink } from '../ui/entity.js';
@@ -19,7 +19,7 @@ async function shippingSection(store, r) {
   const t = projectShippingTotals(list);
   const today = localToday();
   return section(`שילוח (${list.length})`, h('div', {},
-    list.length ? h('p', { class: 'muted small' }, `נפח כולל לפרויקט: ${formatCbm4(t.cbm4)} · ${t.cartons} קרטונים${t.grossG ? ` · ${formatKg3(t.grossG)}` : ''}`) : null,
+    list.length ? h('p', { class: 'muted small' }, `נפח כולל לתיק: ${formatCbm4(t.cbm4)} · ${t.cartons} קרטונים${t.grossG ? ` · ${formatKg3(t.grossG)}` : ''}`) : null,
     miniList(list, {
       route: 'shipments', label: (s) => s.number,
       sub: (s) => [s.etaDate ? ` · הגעה ${fmtDate(s.etaDate)}` : '', shipmentTotals(s).cbm4 ? ` · ${formatCbm4(shipmentTotals(s).cbm4)}` : ''].join(''),
@@ -48,12 +48,12 @@ const ret = (id) => encodeURIComponent(`#/projects/${id}`);
 export const projects = makeEntity({
   collection: 'projects',
   route: 'projects',
-  title: 'פרויקטים',
-  intro: 'פרויקט = תיק של פנייה אחת של לקוח (כמו תיקייה). בתוכו המוצרים, הספקים, ההצעות, העמלה והמשלוח. פרויקט יכול להתחיל גם בלי מוצרים ולהוסיף אותם אחר כך.',
-  singular: 'פרויקט',
-  newLabel: 'פרויקט חדש',
-  createLabel: 'יצירת פרויקט',
-  searchPlaceholder: 'שם פרויקט, מספר, סוג מוצר…',
+  title: 'תיקים',
+  intro: 'תיק = בקשה אחת של לקוח. המערכת פותחת אותו לבד כשמוסיפים מוצר ללקוח. כאן רואים את העמלה, ההזמנה מהספק, המקדמה והמשלוח של כל בקשה.',
+  singular: 'תיק',
+  newLabel: 'תיק חדש',
+  createLabel: 'יצירת תיק',
+  searchPlaceholder: 'שם תיק, מספר, סוג מוצר…',
   statusCollection: 'projects',
   mainLabel: (r) => r.name,
   mainSub: (r, refs) => [r.number, refs.customers?.get(r.customerId)?.name].filter(Boolean).join(' · '),
@@ -82,7 +82,7 @@ export const projects = makeEntity({
     { label: 'דחיפות', value: (r) => (['high', 'critical'].includes(r.urgency) ? h('span', { class: 'badge badge-danger' }, urgencyLabel(r.urgency)) : urgencyLabel(r.urgency)), mobile: false },
   ],
   fields: [
-    { name: 'name', label: 'שם הפרויקט', required: true },
+    { name: 'name', label: 'שם התיק', required: true },
     { name: 'customerId', label: 'לקוח', type: 'ref', ref: 'customers', required: true },
     { name: 'status', label: 'סטטוס', type: 'status', statusCollection: 'projects' },
     { name: 'urgency', label: 'רמת דחיפות', type: 'select', options: URGENCY },
@@ -101,7 +101,7 @@ export const projects = makeEntity({
   extraLabels: { commissionPlan: 'שיטת עמלה', commissionApprovedIlsMinor: 'עמלה מאושרת', commissionApprovedAt: 'תאריך אישור עמלה' },
 
   cardActions: (r) => [h('a', { class: 'btn btn-ghost', href: `#/reports/project/${r.id}` }, icon('file', 18), 'דוח / PDF')],
-  cardTop: (r) => h('nav', { class: 'chips scroll-x tabs', 'aria-label': 'חלקי הפרויקט' },
+  cardTop: (r) => h('nav', { class: 'chips scroll-x tabs', 'aria-label': 'חלקי התיק' },
     [['p-finance', 'כספים ועמלה'], ['p-products', 'מוצרים'], ['p-suppliers', 'ספקים'], ['p-quotes', 'הצעות והזמנות'], ['p-requests', 'בקשות לקוח'], ['p-tasks', 'משימות'], ['p-ship', 'שילוח'], ['p-docs', 'מסמכים'], ['p-comms', 'תקשורת'], ['p-history', 'היסטוריה']].map(([id, l]) =>
       h('button', { class: 'chip', type: 'button', onclick: () => (id === 'p-history' ? document.querySelector('.timeline')?.closest('.card') : document.getElementById(id))?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, l))),
 
@@ -124,16 +124,16 @@ export const projects = makeEntity({
       const available = suppliers.filter((s) => !myLinks.some((l) => l.supplierId === s.id));
       if (!available.length) { toast('אין ספקים זמינים לשיוך. צור ספק חדש קודם.', 'danger'); return; }
       modalForm({
-        title: 'שיוך ספק לפרויקט',
+        title: 'שיוך ספק לתיק',
         fields: [
           { name: 'supplierId', label: 'ספק', type: 'select', required: true, allowEmpty: true, options: available.map((s) => ({ key: s.id, label: REF_LABEL.suppliers(s) })) },
-          { name: 'role', label: 'תפקיד בפרויקט', placeholder: 'למשל: משאפים, אריזות' },
+          { name: 'role', label: 'תפקיד בתיק', placeholder: 'למשל: משאפים, אריזות' },
         ],
         submitLabel: 'שיוך',
         onSave: async (d) => {
           if (!d.supplierId) throw new Error('יש לבחור ספק');
           await store.create('project_suppliers', { projectId: r.id, supplierId: d.supplierId, role: d.role });
-          toast('הספק שויך לפרויקט');
+          toast('הספק שויך לתיק');
           rerender();
         },
       });
@@ -145,8 +145,8 @@ export const projects = makeEntity({
         h('a', { href: `#/suppliers/${s.id}`, class: 'mini-main' }, REF_LABEL.suppliers(s), l.role ? h('small', { class: 'muted' }, ` · ${l.role}`) : null),
         statusBadge('suppliers', s.status),
         r.archivedAt ? null : h('button', { class: 'link-btn', type: 'button', onclick: async () => {
-          if (!(await confirmDialog({ title: 'הסרת שיוך', text: `להסיר את ${REF_LABEL.suppliers(s)} מהפרויקט? השיוך יועבר לארכיון ויישמר בהיסטוריה.`, confirmLabel: 'הסרה' }))) return;
-          await store.archive('project_suppliers', l.id, 'הוסר מהפרויקט');
+          if (!(await confirmDialog({ title: 'הסרת שיוך', text: `להסיר את ${REF_LABEL.suppliers(s)} מהתיק? השיוך יועבר לארכיון ויישמר בהיסטוריה.`, confirmLabel: 'הסרה' }))) return;
+          await store.archive('project_suppliers', l.id, 'הוסר מהתיק');
           rerender();
         } }, 'הסרה')));
     })) : h('p', { class: 'muted' }, 'עדיין לא שויכו ספקים.');
@@ -174,7 +174,7 @@ export const projects = makeEntity({
         !c.error ? h('span', { class: 'muted' }, ` · עמלה צפויה: ${formatMinor(c.totalMinor, c.currency)}`) : null),
       c.error ? h('p', { class: 'notice' }, c.error) : null,
       ...(c.warnings || []).filter((w) => w !== 'לא הוגדרה שיטת עמלה').map((w) => h('p', { class: 'notice' }, w)),
-      !c.error && c.currency !== 'ILS' && !r.planRate6 ? h('p', { class: 'notice' }, `כדי להציג עמלה צפויה בשקלים, יש להזין "שער לתכנון" (₪ ל-${c.currency}) בעריכת הפרויקט.`) : null,
+      !c.error && c.currency !== 'ILS' && !r.planRate6 ? h('p', { class: 'notice' }, `כדי להציג עמלה צפויה בשקלים, יש להזין "שער לתכנון" (₪ ל-${c.currency}) בעריכת התיק.`) : null,
       commissionStates(pf.finance),
       pf.txs.length ? h('details', { class: 'mt-sm' }, h('summary', { class: 'muted small' }, `${pf.txs.length} תנועות כספיות`),
         miniList(pf.txs.sort((a, b) => (a.txDate < b.txDate ? 1 : -1)), {
@@ -203,7 +203,7 @@ export const projects = makeEntity({
       section(`מוצרים (${myProducts.length})`, miniList(myProducts, {
         route: 'products', label: (p) => p.nameHe || p.nameEn,
         sub: (p) => [p.qty ? ` · ${p.qty.toLocaleString('he-IL')} יח'` : '', p.colors ? ` · ${p.colors}` : ''].join(''),
-        empty: 'עדיין לא נוספו מוצרים. לוחצים "+ מוצר" כאן למעלה והמוצר נכנס ישר לפרויקט הזה.',
+        empty: 'עדיין לא נוספו מוצרים. לוחצים "+ מוצר" כאן למעלה והמוצר נכנס ישר לתיק הזה.',
       }), { actions: add('products', 'מוצר'), id: 'p-products' }),
       section(`ספקים (${myLinks.length})`, supplierList, { actions: assign, id: 'p-suppliers' }),
       quotesSection,

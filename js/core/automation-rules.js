@@ -7,7 +7,7 @@
 export const AUTOMATIONS = [
   { key: 'newCustomerTask', label: 'נוצר לקוח חדש → משימת יצירת קשר', default: 'ask' },
   { key: 'quoteSentFollowup', label: 'נשלחה הצעת מחיר ללקוח → תזכורת מעקב', default: 'auto', days: 3 },
-  { key: 'projectTemplate', label: 'נוצר פרויקט → רשימת משימות בסיסית', default: 'ask' },
+  { key: 'projectTemplate', label: 'נוצר תיק → רשימת משימות בסיסית', default: 'ask' },
   { key: 'supplierFollowup', label: 'בקשה נשלחה לספק / ממתין להצעת ספק → תזכורת', default: 'auto', days: 3 },
   { key: 'sampleApprovedAdvance', label: 'הלקוח אישר בקשה בשלב דוגמיות → הצעה להתקדם להכנה לייצור', default: 'ask' },
   { key: 'shipmentDepartedTask', label: 'משלוח יצא → משימת מעקב שילוח', default: 'auto' },
@@ -74,7 +74,7 @@ export function proposeActions(evt, settings, today) {
       tasks: [{ title: `מעקב אחרי הצעת מחיר ${r.number}`, projectId: r.projectId, customerId: r.customerId, dueAt: addDays(today, s.quoteSentFollowup.days || 3), status: 'awaiting_customer', priority: 'normal', autoKey: `quote-followup:${r.id}` }] });
   }
   if (evt.collection === 'projects' && evt.type === 'create' && on('projectTemplate')) {
-    out.push({ automation: 'projectTemplate', prompt: `ליצור רשימת משימות בסיסית (${s.template.length}) לפרויקט "${r.name}"?`,
+    out.push({ automation: 'projectTemplate', prompt: `ליצור רשימת משימות בסיסית (${s.template.length}) לתיק "${r.name}"?`,
       tasks: s.template.map((title, i) => ({ title, projectId: r.id, customerId: r.customerId, dueAt: addDays(today, i + 1), status: 'new', priority: 'normal', autoKey: `template:${r.id}:${i}` })) });
   }
   if (evt.collection === 'customer_requests' && changed('status') && ['sent_to_supplier', 'awaiting_supplier'].includes(r.status) && on('supplierFollowup')) {
@@ -86,7 +86,7 @@ export function proposeActions(evt, settings, today) {
       tasks: [{ title: `תזכורת: לקבל הצעות מחיר מספקים — ${r.name}`, projectId: r.id, customerId: r.customerId, dueAt: addDays(today, s.supplierFollowup.days || 3), status: 'awaiting_supplier', priority: 'normal', autoKey: `project-quote:${r.id}` }] });
   }
   if (evt.collection === 'customer_requests' && changed('customerApprovedAt') && r.customerApprovedAt && on('sampleApprovedAdvance') && evt.project?.status === 'sampling') {
-    out.push({ automation: 'sampleApprovedAdvance', askAlways: true, prompt: `הלקוח אישר את "${r.title}". להעביר את הפרויקט "${evt.project.name}" לשלב "הכנה לייצור"?`,
+    out.push({ automation: 'sampleApprovedAdvance', askAlways: true, prompt: `הלקוח אישר את "${r.title}". להעביר את התיק "${evt.project.name}" לשלב "הכנה לייצור"?`,
       tasks: [], update: { collection: 'projects', id: r.projectId, patch: { status: 'pre_production' } } });
   }
   if (evt.collection === 'shipments' && changed('status') && ['departed', 'in_transit'].includes(r.status) && !['departed', 'in_transit'].includes(prev.status) && on('shipmentDepartedTask')) {

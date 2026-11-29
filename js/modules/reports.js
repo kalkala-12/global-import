@@ -1,5 +1,5 @@
 /**
- * דוחות וייצוא: דוח כספי (Excel / CSV / PDF), ייצוא פרויקט שלם (Excel / PDF), וייצוא מהיר של כל מודול.
+ * דוחות וייצוא: דוח כספי (Excel / CSV / PDF), ייצוא תיק שלם (Excel / PDF), וייצוא מהיר של כל מודול.
  * כל הסכומים בשקלים ולפני מס, אלא אם צוין מטבע מקורי.
  */
 import { h, icon, fmtDate } from '../ui/dom.js';
@@ -51,20 +51,20 @@ function financeSheets(d, from, to) {
       ['הכנסות שחויבו', minorToNumber(d.summary.incomeInvoiced)], ['הכנסות שהתקבלו', minorToNumber(d.summary.incomeReceived)],
       ['הוצאות', minorToNumber(d.summary.expenses)], ['הוצאות ששולמו', minorToNumber(d.summary.expensesPaid)],
       ['רווח בפועל (לפני מס)', minorToNumber(d.summary.profitActual)]] },
-    { name: 'תנועות', rows: [['תאריך עסקה', 'תאריך תשלום', 'סוג', 'קטגוריה', 'תיאור', 'פרויקט', 'סכום', 'מטבע', 'שער', 'סכום ₪', 'סטטוס', 'אמצעי תשלום', 'אסמכתא'],
+    { name: 'תנועות', rows: [['תאריך עסקה', 'תאריך תשלום', 'סוג', 'קטגוריה', 'תיאור', 'תיק', 'סכום', 'מטבע', 'שער', 'סכום ₪', 'סטטוס', 'אמצעי תשלום', 'אסמכתא'],
       ...d.txs.sort((a, b) => (a.txDate > b.txDate ? 1 : -1)).map((t) => [t.txDate, t.paidDate || '', t.kind === 'income' ? 'הכנסה' : 'הוצאה', cat(t), t.description || '',
         d.pById.get(t.projectId)?.name || '', minorToNumber(t.amountMinor), t.currency, t.rate6 ? Number(scaledToString(t.rate6, 6)) : '', minorToNumber(t.amountIlsMinor),
         statusOf('financial_transactions', t.status).label, t.paymentMethod || '', t.reference || ''])] },
     { name: 'תזרים חודשי', rows: [['חודש', 'הכנסות שהתקבלו ₪', 'הוצאות ששולמו ₪', 'נטו ₪'], ...d.flow.map((m) => [m.month, minorToNumber(m.incomeIlsMinor), minorToNumber(m.expenseIlsMinor), minorToNumber(m.netIlsMinor)])] },
-    { name: 'רווח לפי פרויקט', rows: [['פרויקט', 'סטטוס', 'שיטת עמלה', 'עמלה צפויה ₪', 'אושרה ₪', 'חויבה ₪', 'התקבלה ₪', 'לגבייה ₪', 'הוצאות ₪', 'רווח צפוי ₪', 'רווח בפועל ₪'],
+    { name: 'רווח לפי תיק', rows: [['תיק', 'סטטוס', 'שיטת עמלה', 'עמלה צפויה ₪', 'אושרה ₪', 'חויבה ₪', 'התקבלה ₪', 'לגבייה ₪', 'הוצאות ₪', 'רווח צפוי ₪', 'רווח בפועל ₪'],
       ...d.projRows.map(({ p, f }) => [p.name, statusOf('projects', p.status).label, describePlan(p.commissionPlan), ...[f.expectedIlsMinor, f.approvedIlsMinor, f.invoicedIlsMinor, f.receivedIlsMinor, f.outstandingIlsMinor, f.expensesIlsMinor, f.expectedProfitIlsMinor, f.actualProfitIlsMinor].map(minorToNumber)])] },
-    { name: 'רווח לפי מוצר', rows: [['מוצר', 'פרויקט', 'כמות', 'עמלה ₪', 'הוצאות ₪', 'רווח ₪', 'עמלה ליחידה ₪', 'הוצאה ליחידה ₪', 'רווח ליחידה ₪'],
+    { name: 'רווח לפי מוצר', rows: [['מוצר', 'תיק', 'כמות', 'עמלה ₪', 'הוצאות ₪', 'רווח ₪', 'עמלה ליחידה ₪', 'הוצאה ליחידה ₪', 'רווח ליחידה ₪'],
       ...d.prodRows.map((x) => [x.product?.nameHe || '', x.project.name, x.qty, minorToNumber(x.commissionIlsMinor), minorToNumber(x.expensesIlsMinor), minorToNumber(x.profitIlsMinor),
         price4ToNumber(x.commissionPerUnit4), price4ToNumber(x.expensesPerUnit4), price4ToNumber(x.profitPerUnit4)])] },
   ];
 }
 
-/* ---------- ייצוא פרויקט שלם ---------- */
+/* ---------- ייצוא תיק שלם ---------- */
 async function projectSheets(store, projectId) {
   const pf = await loadProjectFinance(store, projectId);
   const p = pf.project;
@@ -72,7 +72,7 @@ async function projectSheets(store, projectId) {
   const byProject = (x) => x.projectId === projectId;
   const f = pf.finance;
   const sheets = [
-    { name: 'סיכום', rows: [['שדה', 'ערך'], ['פרויקט', `${p.number} · ${p.name}`], ['לקוח', customer?.name || ''], ['סטטוס', statusOf('projects', p.status).label],
+    { name: 'סיכום', rows: [['שדה', 'ערך'], ['תיק', `${p.number} · ${p.name}`], ['לקוח', customer?.name || ''], ['סטטוס', statusOf('projects', p.status).label],
       ['תאריך פתיחה', p.openedAt || ''], ['תאריך יעד', p.dueAt || ''], ['שיטת עמלה', describePlan(p.commissionPlan)],
       ['ערך סחורה (של הלקוח מול היצרן)', minorToNumber(pf.commission.goodsMinor)], ['מטבע עסקה', pf.commission.currency],
       ['עמלה צפויה ₪', minorToNumber(f.expectedIlsMinor)], ['עמלה שאושרה ₪', minorToNumber(f.approvedIlsMinor)], ['עמלה שחויבה ₪', minorToNumber(f.invoicedIlsMinor)],
@@ -95,11 +95,11 @@ export async function renderReports(ctx) {
   const projectsList = (await store.list('projects')).sort((a, b) => (a.number > b.number ? -1 : 1));
   const from = h('input', { type: 'date', value: yearStart(), 'aria-label': 'מתאריך' });
   const to = h('input', { type: 'date', value: localToday(), 'aria-label': 'עד תאריך' });
-  const projSel = h('select', { 'aria-label': 'פרויקט' }, projectsList.map((p) => h('option', { value: p.id }, `${p.number} · ${p.name}`)));
+  const projSel = h('select', { 'aria-label': 'תיק' }, projectsList.map((p) => h('option', { value: p.id }, `${p.number} · ${p.name}`)));
 
   const quick = [
     ['לקוחות', async () => customersRows(store)],
-    ['ספקים', () => suppliers.exportAll(store)], ['פרויקטים', () => projects.exportAll(store)],
+    ['ספקים', () => suppliers.exportAll(store)], ['תיקים', () => projects.exportAll(store)],
     ['משימות', () => tasks.exportAll(store)], ['בקשות לקוח', () => requests.exportAll(store)],
     ['הצעות ספקים', () => supplierQuotes.exportAll(store)], ['משלוחים', () => shipments.exportAll(store)], ['תקשורת', () => communications.exportAll(store)],
   ];
@@ -113,18 +113,18 @@ export async function renderReports(ctx) {
         h('button', { class: 'btn btn-primary', type: 'button', onclick: async () => downloadXlsx(financeSheets(await financeData(store, from.value, to.value), from.value, to.value), 'דוח-כספי') }, 'Excel'),
         h('button', { class: 'btn btn-ghost', type: 'button', onclick: async () => downloadCsv(financeSheets(await financeData(store, from.value, to.value), from.value, to.value)[1].rows, 'תנועות-כספיות') }, 'CSV (תנועות)'),
         h('a', { class: 'btn btn-ghost', href: '#/reports/finance', onclick: (e) => { e.preventDefault(); location.hash = `#/reports/finance?from=${from.value}&to=${to.value}`; } }, 'PDF / הדפסה')),
-      h('p', { class: 'muted small' }, 'כולל: סיכום, כל התנועות (מטבע מקורי, שער וסכום בשקלים), תזרים חודשי, רווח לפי פרויקט ולפי מוצר.')),
+      h('p', { class: 'muted small' }, 'כולל: סיכום, כל התנועות (מטבע מקורי, שער וסכום בשקלים), תזרים חודשי, רווח לפי תיק ולפי מוצר.')),
     h('section', { class: 'card' },
-      h('h2', {}, 'ייצוא פרויקט שלם'),
-      projectsList.length ? h('div', {}, h('label', { class: 'inline' }, 'פרויקט', projSel),
+      h('h2', {}, 'ייצוא תיק שלם'),
+      projectsList.length ? h('div', {}, h('label', { class: 'inline' }, 'תיק', projSel),
         h('div', { class: 'quick-actions mt-sm' },
           h('button', { class: 'btn btn-primary', type: 'button', onclick: async () => {
             const { sheets, pf } = await projectSheets(store, projSel.value);
-            downloadXlsx(sheets, `פרויקט-${pf.project.number}`);
+            downloadXlsx(sheets, `תיק-${pf.project.number}`);
           } }, 'Excel'),
           h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => { location.hash = `#/reports/project/${projSel.value}`; } }, 'PDF / הדפסה')),
         h('p', { class: 'muted small' }, 'כולל: סיכום וכספים, מוצרים, הצעות ספקים, בקשות, משימות, משלוחים, רשימת מסמכים ותקשורת.'))
-        : h('p', { class: 'muted' }, 'אין פרויקטים.')),
+        : h('p', { class: 'muted' }, 'אין תיקים.')),
     h('section', { class: 'card' },
       h('h2', {}, 'ייצוא מהיר (Excel)'),
       h('div', { class: 'quick-actions' }, quick.map(([label, fn]) => h('button', { class: 'btn btn-ghost', type: 'button', onclick: async () => downloadXlsx([{ name: label, rows: await fn() }], label) }, icon('file', 16), label))),
@@ -160,8 +160,8 @@ export async function renderFinancePrint({ store, view }, query) {
   printShell(view, '#/reports', 'דוח כספי',
     h('p', {}, `תקופה: ${fmtDate(from)} — ${fmtDate(to)} · כל הסכומים בשקלים, לפני מס`),
     tbl(['נתון', 'סכום'], [['הכנסות שחויבו', ils(d.summary.incomeInvoiced)], ['הכנסות שהתקבלו', ils(d.summary.incomeReceived)], ['הוצאות', ils(d.summary.expenses)], ['הוצאות ששולמו', ils(d.summary.expensesPaid)], ['רווח בפועל', ils(d.summary.profitActual)]]),
-    h('h2', { class: 'paper-title mt' }, 'רווח לפי פרויקט'),
-    tbl(['פרויקט', 'עמלה צפויה', 'התקבלה', 'לגבייה', 'הוצאות', 'רווח בפועל'], d.projRows.map(({ p, f }) => [p.name, ils(f.expectedIlsMinor), ils(f.receivedIlsMinor), ils(f.outstandingIlsMinor), ils(f.expensesIlsMinor), ils(f.actualProfitIlsMinor)])),
+    h('h2', { class: 'paper-title mt' }, 'רווח לפי תיק'),
+    tbl(['תיק', 'עמלה צפויה', 'התקבלה', 'לגבייה', 'הוצאות', 'רווח בפועל'], d.projRows.map(({ p, f }) => [p.name, ils(f.expectedIlsMinor), ils(f.receivedIlsMinor), ils(f.outstandingIlsMinor), ils(f.expensesIlsMinor), ils(f.actualProfitIlsMinor)])),
     h('h2', { class: 'paper-title mt' }, 'תנועות בתקופה'),
     tbl(['תאריך', 'סוג', 'תיאור', 'סכום', 'בשקלים', 'סטטוס'], d.txs.map((t) => [fmtDate(t.txDate), t.kind === 'income' ? 'הכנסה' : 'הוצאה', t.description || cat(t), formatMinor(t.amountMinor, t.currency), ils(t.amountIlsMinor), statusOf('financial_transactions', t.status).label])));
 }
@@ -183,6 +183,6 @@ export async function renderProjectPrint({ store, view }, id) {
     tbl(['משימה', 'יעד', 'סטטוס'], tks.filter((t) => mine(t) && !['done', 'cancelled'].includes(t.status)).map((t) => [t.title, fmtDate(t.dueAt), statusOf('tasks', t.status).label])),
     h('h2', { class: 'paper-title mt' }, 'משלוחים'),
     tbl(['משלוח', 'סטטוס', 'הגעה משוערת', 'CBM'], ships.filter(mine).map((s) => [s.number, statusOf('shipments', s.status).label, fmtDate(s.etaDate), (shipmentTotals(s).cbm4 / 10000).toFixed(4)])),
-    h('p', { class: 'muted small mt' }, `הצעות ספקים בפרויקט: ${qs.filter(mine).length}. הסכומים בשקלים לפני מס.`));
+    h('p', { class: 'muted small mt' }, `הצעות ספקים בתיק: ${qs.filter(mine).length}. הסכומים בשקלים לפני מס.`));
 }
 

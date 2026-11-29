@@ -73,14 +73,14 @@ export async function renderHome({ store, view }) {
   for (const q of requests.filter((x) => x.status === 'awaiting_customer' && x.supplierClaimedAt && !x.customerApprovedAt)) {
     items.push({ tone: 'warn', href: `#/requests/${q.id}`, text: `ממתין לאישור לקוח: ${q.title}`, meta: pById.get(q.projectId)?.name, sort: 3 });
   }
-  // חסר מסמך חשוב: פרויקט שעבר לייצור בלי קובץ גרפי / מפרט מאושר
+  // חסר מסמך חשוב: תיק שעבר לייצור בלי קובץ גרפי / מפרט מאושר
   const approvedDocIds = new Set(docVersions.filter((v) => v.approved).map((v) => v.documentId));
   for (const p of projects.filter((x) => ['pre_production', 'production'].includes(x.status))) {
     const ok = docs.some((d) => d.projectId === p.id && ['graphic', 'spec', 'production'].includes(d.type) && approvedDocIds.has(d.id));
-    if (!ok) items.push({ tone: 'danger', href: `#/projects/${p.id}`, text: `חסר קובץ גרפי / מפרט מאושר: ${p.name}`, meta: 'הפרויקט בשלב ייצור', sort: 1 });
+    if (!ok) items.push({ tone: 'danger', href: `#/projects/${p.id}`, text: `חסר קובץ גרפי / מפרט מאושר: ${p.name}`, meta: 'התיק בשלב ייצור', sort: 1 });
   }
   for (const p of projects.filter((x) => isStuck(x, now))) {
-    items.push({ tone: 'muted', href: `#/projects/${p.id}`, text: `פרויקט ללא התקדמות: ${p.name}`, meta: `עודכן ${relativeDays(p.updatedAt)}`, sort: 4 });
+    items.push({ tone: 'muted', href: `#/projects/${p.id}`, text: `תיק ללא התקדמות: ${p.name}`, meta: `עודכן ${relativeDays(p.updatedAt)}`, sort: 4 });
   }
   for (const c of customers.filter((x) => !['inactive', 'lost'].includes(x.status) && now - new Date(x.updatedAt) > STALE_CUSTOMER_DAYS * DAY)) {
     items.push({ tone: 'muted', href: `#/customers/${c.id}`, text: `אין עדכון מול הלקוח מעל ${STALE_CUSTOMER_DAYS} יום: ${c.name}`, sort: 5 });
@@ -130,7 +130,7 @@ export async function renderHome({ store, view }) {
         money('רווח צפוי', expectedProfit, '#/finance'))),
 
     h('section', {},
-      h('h2', { class: 'section-title' }, 'פרויקטים'),
+      h('h2', { class: 'section-title' }, 'תיקים'),
       h('div', { class: 'stats stats-6' },
         stat('פעילים', cnt(projects, (p) => !PROJECT_PHASES.inactive.includes(p.status)), '#/projects?view=active'),
         stat('הצעות מחיר ואישור', cnt(projects, (p) => PROJECT_PHASES.quoting.includes(p.status)), '#/projects?view=quoting'),
