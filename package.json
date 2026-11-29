@@ -1,6 +1,6 @@
 {
   "name": "import-business-system",
-  "version": "1.4.5",
+  "version": "1.4.6",
   "private": true,
   "description": "מערכת ניהול עסק ייבוא ותיווך מול ספקים בסין",
   "type": "module",

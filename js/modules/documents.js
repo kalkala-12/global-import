@@ -176,9 +176,13 @@ export async function projectDocumentsSection(store, project, rerender) {
   const approvedDocs = new Set(versions.filter((v) => v.approved).map((v) => v.documentId));
   const upload = project.archivedAt ? null : h('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => uploadDialog(store, { projectId: project.id, onDone: rerender }) }, icon('plus', 16), 'העלאת קובץ');
   const dups = duplicateDocuments(docs);
-  const clean = dups.length && !project.archivedAt ? h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: async () => {
+  const clean = dups.length && !project.archivedAt ? h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: async (e) => {
+    const btn = e.currentTarget;
     if (!(await confirmDialog({ title: 'ניקוי קבצים כפולים', text: `נמצאו ${dups.length} עותקים כפולים (אותו שם קובץ יותר מפעם אחת). להעביר אותם לארכיון? מכל קובץ נשאר העותק הראשון, ושום דבר לא נמחק.`, confirmLabel: 'העברה לארכיון' }))) return;
-    for (const d of dups) await store.archive('documents', d.id, 'עותק כפול');
+    btn.disabled = true;
+    let n = 0;
+    // התקדמות על הכפתור, כי בענן זה יכול לקחת כמה שניות
+    for (const d of dups) { btn.textContent = `מנקה ${++n}/${dups.length}…`; await store.archive('documents', d.id, 'עותק כפול'); }
     toast(`${dups.length} עותקים כפולים הועברו לארכיון`);
     rerender?.();
   } }, `ניקוי כפולים (${dups.length})`) : null;
