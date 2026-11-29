@@ -77,7 +77,7 @@ input, select, textarea, button { font: inherit; color: inherit; }
 .mode-chip { font-size: 12px; color: var(--warn); background: var(--warn-bg); padding: 4px 10px; border-radius: 99px; white-space: nowrap; }
 
 .view { padding: 24px 28px 48px; max-width: 1200px; width: 100%; outline: none; }
-.fab, .menu-btn, .nav-close, .nav-backdrop { display: none; }
+.fab, .menu-btn, .nav-close, .icon-btn.nav-close, .nav-backdrop { display: none; }
 
 /* ----- כותרת עמוד ----- */
 .page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
@@ -214,7 +214,7 @@ a.row:hover { background: var(--surface-2); }
   .nav-open .nav-backdrop { display: block; animation: fade-in .2s; }
   .nav-open { overflow: hidden; }
   .menu-btn { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border: 0; border-radius: 12px; background: var(--surface); color: var(--text); border: 1px solid var(--border); cursor: pointer; }
-  .nav-close { display: grid; margin-inline-start: auto; }
+  .nav-close, .icon-btn.nav-close { display: grid; margin-inline-start: auto; }
   .sidebar .nav-item { min-height: 46px; font-size: 16px; }
   .main { margin: 0; }
   .topbar { padding: 10px 14px; padding-top: max(10px, env(safe-area-inset-top)); }
