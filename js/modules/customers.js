@@ -8,6 +8,8 @@ import { loadAllFinance } from './project-finance.js';
 import { commsTimeline } from './communications.js';
 import { partyFilesSection } from './documents.js';
 import { formatMinor, sumMinor } from '../core/money.js';
+import { ensureOpenFolder, newFolder } from '../data/customer-folder.js';
+import { withoutAutomations } from '../automations.js';
 
 const FIELDS = [
   { name: 'name', label: 'שם הלקוח', required: true, autocomplete: 'name' },
@@ -223,17 +225,34 @@ export async function renderCard(ctx, id) {
       renderCard(ctx, id);
     } }, icon('archive', 18), 'ארכיון');
 
-  const [projects, tasks, requests] = await Promise.all([store.list('projects'), store.list('tasks'), store.list('customer_requests')]);
+  const [projects, tasks, requests, allProducts] = await Promise.all([store.list('projects'), store.list('tasks'), store.list('customer_requests'), store.list('products')]);
   const myProjects = projects.filter((p) => p.customerId === id);
   const pIds = new Set(myProjects.map((p) => p.id));
   const myTasks = tasks.filter((t) => isTaskOpen(t) && (t.customerId === id || pIds.has(t.projectId)))
     .sort((a, b) => ((a.dueAt || '9') > (b.dueAt || '9') ? 1 : -1));
   const myReq = requests.filter((q) => pIds.has(q.projectId) && !REQUEST_FINAL.includes(q.status));
   const today = localToday();
+  // מוצרים ישירות על הלקוח. התיק (פנייה) נבחר / נפתח לבד
+  const pById = new Map(myProjects.map((p) => [p.id, p]));
+  const myProducts = allProducts.filter((x) => pById.has(x.projectId))
+    .sort((a, b) => ((a.createdAt || '') < (b.createdAt || '') ? 1 : -1));
+  const back = encodeURIComponent(`#/customers/${id}`);
+  const goNewProduct = (folder) => { location.hash = `#/products/new?projectId=${folder.id}&return=${back}`; };
+  const productsSection = section(`מוצרים (${myProducts.length})`, miniList(myProducts, {
+    route: 'products', label: (x) => x.nameHe || x.nameEn || 'מוצר',
+    sub: (x) => [x.qty ? ` · ${x.qty.toLocaleString('he-IL')} יח'` : '', myProjects.length > 1 ? ` · ${pById.get(x.projectId)?.name || ''}` : ''].join(''),
+    empty: 'עדיין אין מוצרים. לוחצים "+ מוצר" ומוסיפים.',
+  }), { actions: c.archivedAt ? [] : [
+    h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: async () => goNewProduct(await withoutAutomations(() => ensureOpenFolder(store, c))) }, icon('plus', 16), 'מוצר'),
+    myProducts.length ? h('button', { class: 'btn btn-ghost btn-sm', type: 'button', title: 'הלקוח חזר עם בקשה חדשה: מוצרים, עמלה והזמנה נפרדים', onclick: async () => {
+      if (!(await confirmDialog({ title: 'פנייה חדשה', text: 'הלקוח חזר עם בקשה חדשה? המוצרים הבאים יקבלו עמלה, הזמנה ומשלוח נפרדים מהקודמים.', confirmLabel: 'פנייה חדשה' }))) return;
+      goNewProduct(await withoutAutomations(() => newFolder(store, c)));
+    } }, 'פנייה חדשה') : null,
+  ].filter(Boolean) });
   const linkSections = h('div', { class: 'grid-3' },
-    section(`פרויקטים (${myProjects.length})`, miniList(myProjects, {
-      route: 'projects', label: (p) => p.name, sub: (p) => ` · ${p.number}`, badge: (p) => statusBadge('projects', p.status), empty: 'אין פרויקטים.',
-    }), { actions: c.archivedAt ? [] : [h('a', { class: 'btn btn-soft btn-sm', href: `#/projects/new?customerId=${id}` }, icon('plus', 16), 'פרויקט')] }),
+    section(`תיקים · כסף, הזמנות ומשלוח (${myProjects.length})`, miniList(myProjects, {
+      route: 'projects', label: (p) => p.name, sub: (p) => ` · ${allProducts.filter((x) => x.projectId === p.id).length} מוצרים`, badge: (p) => statusBadge('projects', p.status), empty: 'נפתח לבד כשמוסיפים מוצר.',
+    })),
     section(`משימות פתוחות (${myTasks.length})`, miniList(myTasks, {
       route: 'tasks', label: (t) => t.title, sub: (t) => (t.dueAt ? ` · ${fmtDate(t.dueAt)}` : ''),
       badge: (t) => (taskBucket(t, today) === 'overdue' ? h('span', { class: 'badge badge-danger' }, 'באיחור') : statusBadge('tasks', t.status)), empty: 'אין משימות פתוחות.',
@@ -260,6 +279,7 @@ export async function renderCard(ctx, id) {
       ].filter(Boolean),
     }),
     quick,
+    h('div', { style: 'margin-bottom:16px' }, productsSection),
     h('div', { class: 'grid-2' },
       h('section', { class: 'card' },
         h('div', { class: 'card-head' }, h('h2', {}, 'פרטים'), h('label', { class: 'inline' }, 'סטטוס', statusSel)),

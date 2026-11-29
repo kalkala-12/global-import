@@ -1,4 +1,4 @@
-/** מוצרים בתוך פרויקט, כולל גרסאות מפרט שאינן נדרסות. */
+/** מוצרים בתוך תיק, כולל גרסאות מפרט שאינן נדרסות. */
 import { h, icon, fmtDateTime } from '../ui/dom.js';
 import { toast } from '../ui/components.js';
 import { makeEntity, section, side, modalForm, refLink } from '../ui/entity.js';
@@ -13,7 +13,7 @@ const unitLabel = (k) => UNITS.find((u) => u.key === k)?.label || '';
 const FIELDS = [
   { name: 'nameHe', label: 'שם מוצר (עברית)', required: true },
   { name: 'nameEn', label: 'שם מוצר (אנגלית)', dir: 'ltr' },
-  { name: 'projectId', label: 'פרויקט', type: 'ref', ref: 'projects', required: true },
+  { name: 'projectId', label: 'לקוח (תיק)', type: 'ref', ref: 'projects', required: true, hint: 'הכי פשוט: להוסיף מוצר מכרטיס הלקוח, ואז זה נבחר לבד' },
   { name: 'category', label: 'קטגוריה' },
   { name: 'qty', label: 'כמות נדרשת', type: 'number', dir: 'ltr' },
   { name: 'unit', label: 'יחידת מידה', type: 'select', options: UNITS },
@@ -33,6 +33,7 @@ export const products = makeEntity({
   collection: 'products',
   route: 'products',
   title: 'מוצרים',
+  intro: 'מוצר = פריט אחד שהלקוח רוצה (למשל משאף, קופסה), עם כמות, תמונות והצעות מחיר מספקים. מוסיפים מוצר מכרטיס הלקוח בכפתור "+ מוצר".',
   singular: 'מוצר',
   newLabel: 'מוצר חדש',
   createLabel: 'יצירת מוצר',
@@ -118,12 +119,12 @@ async function commercialInfo(store, product) {
       d('מחיר ספק ליחידה', q ? formatPrice4(q.unitPrice4, q.currency) : null),
       d('MOQ', q?.moq ? q.moq.toLocaleString('he-IL') : null),
       d('ערך הסחורה (של הלקוח מול היצרן)', row?.goodsMinor !== null && row?.goodsMinor !== undefined ? formatMinor(row.goodsMinor, cur) : null),
-      d('שיטת עמלה (פרויקט)', describePlan(pf.project.commissionPlan)),
+      d('שיטת עמלה (תיק)', describePlan(pf.project.commissionPlan)),
       d('עמלה צפויה למוצר', row ? `${formatMinor(row.commissionMinor, cur)}${fin?.commissionIlsMinor !== null && fin?.commissionIlsMinor !== undefined && cur !== 'ILS' ? ` · ${ils(fin.commissionIlsMinor)}` : ''}` : null),
       d('עמלה ליחידה', ils4(fin?.commissionPerUnit4)),
       d('הוצאות מיוחסות ליחידה', ils4(fin?.expensesPerUnit4)),
       d('רווח ליחידה (לפני מס)', ils4(fin?.profitPerUnit4)),
       d('רווח כולל למוצר', ils(fin?.profitIlsMinor))),
-    h('p', { class: 'muted small' }, 'רווח ליחידה = עמלה ליחידה − הוצאות מיוחסות ליחידה. הוצאות משותפות לפרויקט מחולקות בין המוצרים לפי ',
+    h('p', { class: 'muted small' }, 'רווח ליחידה = עמלה ליחידה − הוצאות מיוחסות ליחידה. הוצאות משותפות לתיק מחולקות בין המוצרים לפי ',
       pf.project.allocationMethod === 'quantity' ? 'כמות' : 'ערך', '.')));
 }

@@ -242,7 +242,7 @@ test('ייבוא: txt + קבצי מדיה נפרדים (שיתוף מאנדרו�
   const source = await sourceFromFiles(files);
   assert.equal(source.suggestedTitle, 'משה כהן');
   const parsed = parseChat(source.text, { fileNames: new Set(source.media.keys()) });
-  await assert.rejects(() => importChat(s, { source, parsed, saveDocs: true }), /פרויקט/);
+  await assert.rejects(() => importChat(s, { source, parsed, saveDocs: true }), /תיק/);
   const r = await importChat(s, { source, parsed });
   assert.equal(r.mediaSaved, 1);
   assert.equal(r.docsCreated, 0);

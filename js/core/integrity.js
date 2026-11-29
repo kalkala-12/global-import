@@ -6,17 +6,17 @@ import { moneyRecord } from './money.js';
 import { canSetRequestStatus } from './rules.js';
 
 const REFS = [
-  ['projects', 'customerId', 'customers', 'פרויקט בלי לקוח קיים'],
-  ['products', 'projectId', 'projects', 'מוצר בלי פרויקט קיים'],
+  ['projects', 'customerId', 'customers', 'תיק בלי לקוח קיים'],
+  ['products', 'projectId', 'projects', 'מוצר בלי תיק קיים'],
   ['supplier_quotes', 'productId', 'products', 'הצעת ספק למוצר שלא קיים'],
   ['supplier_quotes', 'supplierId', 'suppliers', 'הצעת ספק מספק שלא קיים'],
-  ['customer_requests', 'projectId', 'projects', 'בקשה בלי פרויקט קיים'],
-  ['tasks', 'projectId', 'projects', 'משימה שמקושרת לפרויקט שלא קיים'],
-  ['financial_transactions', 'projectId', 'projects', 'תנועה כספית לפרויקט שלא קיים'],
-  ['shipments', 'projectId', 'projects', 'משלוח בלי פרויקט קיים'],
-  ['documents', 'projectId', 'projects', 'מסמך בלי פרויקט קיים'],
+  ['customer_requests', 'projectId', 'projects', 'בקשה בלי תיק קיים'],
+  ['tasks', 'projectId', 'projects', 'משימה שמקושרת לתיק שלא קיים'],
+  ['financial_transactions', 'projectId', 'projects', 'תנועה כספית לתיק שלא קיים'],
+  ['shipments', 'projectId', 'projects', 'משלוח בלי תיק קיים'],
+  ['documents', 'projectId', 'projects', 'מסמך בלי תיק קיים'],
   ['document_versions', 'documentId', 'documents', 'גרסת מסמך בלי מסמך'],
-  ['orders', 'projectId', 'projects', 'הזמנה בלי פרויקט קיים'],
+  ['orders', 'projectId', 'projects', 'הזמנה בלי תיק קיים'],
 ];
 
 const norm = (v) => String(v || '').replace(/\D/g, '').replace(/^972/, '0');

@@ -1,9 +1,9 @@
 /**
  * ייבוא שיחת WhatsApp אל המערכת (שכבת נתונים, בלי מסך) — נבדק ב-tests/whatsapp.test.js.
  *
- *  - whatsapp_chats: שיחה אחת (כותרת, קישור ללקוח / ספק / פרויקט, משתתפים, "מי אני", טווח תאריכים, היסטוריית ייבוא)
+ *  - whatsapp_chats: שיחה אחת (כותרת, קישור ללקוח / ספק / תיק, משתתפים, "מי אני", טווח תאריכים, היסטוריית ייבוא)
  *  - whatsapp_messages: מקטעים של עד 400 הודעות ({ chatId, seq, messages }) — כי מסמך Firestore מוגבל ל-1MB
- *  - קבצי מדיה נשמרים באחסון הקבצים. אם בחרת פרויקט — כל קובץ נשמר גם כמסמך (גרסה 1) במסמכי הפרויקט.
+ *  - קבצי מדיה נשמרים באחסון הקבצים. אם בחרת תיק — כל קובץ נשמר גם כמסמך (גרסה 1) במסמכי התיק.
  *  - ייבוא חוזר של אותה שיחה מוסיף רק הודעות חדשות. שום הודעה קיימת לא נדרסת.
  */
 import { parseChat, pickChatFile, chunkMessages, newMessagesOnly, sortMessages, mimeOf, chatTitleFromFileName } from '../core/whatsapp.js';
@@ -69,12 +69,12 @@ export async function findSameChat(store, title) {
 /**
  * ייבוא / עדכון.
  * link: { partyType: 'customer'|'supplier'|null, customerId, supplierId, projectId }
- * saveDocs: לשמור את קבצי המדיה גם כמסמכים בפרויקט (דורש projectId)
+ * saveDocs: לשמור את קבצי המדיה גם כמסמכים בתיק (דורש projectId)
  * onProgress(text) — לעדכון המסך בזמן שמירת קבצים
  */
 export async function importChat(store, { source, parsed, title, link = {}, myName = null, chatId = null, saveDocs = false, onProgress = () => {} }) {
   if (!parsed.messages.length) throw new Error('לא נמצאו הודעות בקובץ. בדקו שזה קובץ "ייצוא צ\'אט" של WhatsApp.');
-  if (saveDocs && !link.projectId) throw new Error('כדי לשמור קבצים כמסמכים צריך לבחור פרויקט');
+  if (saveDocs && !link.projectId) throw new Error('כדי לשמור קבצים כמסמכים צריך לבחור תיק');
   let chat = chatId ? await store.get('whatsapp_chats', chatId) : null;
   const existing = chat ? await loadChatMessages(store, chat.id) : [];
   const fresh = chat ? newMessagesOnly(existing.map((m) => m.k), parsed.messages) : parsed.messages.slice();

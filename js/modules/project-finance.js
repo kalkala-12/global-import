@@ -1,17 +1,17 @@
 /**
- * טעינת נתוני כספים של פרויקט וחישובם — משותף לכרטיס פרויקט, כרטיס מוצר, מסך כספים וכרטיס לקוח.
+ * טעינת נתוני כספים של תיק וחישובם — משותף לכרטיס תיק, כרטיס מוצר, מסך כספים וכרטיס לקוח.
  * כאן גם עורך שיטת העמלה ורישום "עמלה אושרה".
  */
 import { h } from '../ui/dom.js';
 import { toast } from '../ui/components.js';
 import { modalForm } from '../ui/entity.js';
 import { projectCommission, projectFinance } from '../core/finance.js';
-import { COMMISSION_METHODS, PERCENT_BASES, percentToBps } from '../core/commission.js';
+import { COMMISSION_METHODS, PERCENT_BASES, percentToBps, DEFAULT_COMMISSION_PLAN, effectivePlan } from '../core/commission.js';
 import { CURRENCIES, parseMinor, scaledToString, formatMinor, formatPrice4 } from '../core/money.js';
 
 const CUR = Object.values(CURRENCIES).map((c) => ({ key: c.code, label: c.code }));
 
-/** טוען הכול פעם אחת ומחשב לכל הפרויקטים (יעיל למסך כספים) */
+/** טוען הכול פעם אחת ומחשב לכל התיקים (יעיל למסך כספים) */
 export async function loadAllFinance(store) {
   const [projects, products, quotes, txs] = await Promise.all([
     store.list('projects', { includeArchived: true }), store.list('products'), store.list('supplier_quotes'), store.list('financial_transactions'),
@@ -32,7 +32,7 @@ function computeFor(project, products, quotes, txs) {
   const myProducts = products.filter((p) => p.projectId === project.id);
   const selected = new Map();
   for (const q of quotes) if (q.status === 'selected' && myProducts.some((p) => p.id === q.productId)) selected.set(q.productId, q);
-  const commission = projectCommission(project.commissionPlan || null, myProducts, selected);
+  const commission = projectCommission(effectivePlan(project.commissionPlan), myProducts, selected);
   const myTx = txs.filter((t) => t.projectId === project.id);
   const finance = projectFinance({
     commission, planRate6: project.planRate6 || null, approvedIlsMinor: project.commissionApprovedIlsMinor ?? null,
@@ -43,7 +43,7 @@ function computeFor(project, products, quotes, txs) {
 
 /** תיאור קצר של שיטת העמלה */
 export function describePlan(plan) {
-  if (!plan) return 'לא הוגדרה';
+  if (!plan || !plan.method) return `${describePlan(DEFAULT_COMMISSION_PLAN)} (ברירת מחדל)`;
   const cur = plan.currency || 'USD';
   const one = (p) => {
     switch (p.method) {
@@ -66,7 +66,7 @@ export function editCommissionPlan(store, project, onDone) {
   const methodOpts = Object.entries(COMMISSION_METHODS).map(([key, label]) => ({ key, label }));
   const is = (...m) => (v) => m.includes(v.method);
   modalForm({
-    title: 'שיטת עמלה לפרויקט',
+    title: 'שיטת עמלה לתיק',
     fields: [
       { name: 'method', label: 'שיטה', type: 'select', options: methodOpts },
       { name: 'currency', label: 'מטבע הסכומים', type: 'select', options: CUR, hint: 'צריך להיות זהה למטבע הצעות הספק' },
@@ -80,7 +80,7 @@ export function editCommissionPlan(store, project, onDone) {
     ],
     values: {
       method: plan.method || 'percent', currency: cur,
-      percent: part('percent').bps !== undefined ? scaledToString(part('percent').bps, 2).replace(/\.00$/, '') : '',
+      percent: part('percent').bps !== undefined ? scaledToString(part('percent').bps, 2).replace(/\.00$/, '') : (plan.method ? '' : '5'),
       base: part('percent').base || 'goods',
       baseAmount: part('percent').baseMinor ? scaledToString(part('percent').baseMinor, 2) : '',
       fixed: part('fixed').amountMinor !== undefined ? scaledToString(part('fixed').amountMinor, 2) : '',

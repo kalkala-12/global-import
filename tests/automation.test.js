@@ -52,7 +52,7 @@ test('בדיקת תקינות מזהה בעיות', () => {
     customer_requests: [{ id: 'r1', status: 'done', requiresApproval: true }],
   });
   const texts = issues.map((i) => i.text).join(' | ');
-  assert.match(texts, /פרויקט בלי לקוח/);
+  assert.match(texts, /תיק בלי לקוח/);
   assert.match(texts, /2 הצעות "נבחרות"/);
   assert.match(texts, /אינו תואם/);
   assert.match(texts, /בלי שער/);

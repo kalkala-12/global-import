@@ -123,3 +123,21 @@ test('סכום הצעת מחיר ללקוח', () => {
   const t = quoteTotals([{ qty: 20000, unitPrice4: parsePrice4('0.50') }], [{ amountMinor: 15000 }], 100000, 'USD');
   assert.deepEqual(t, { goodsMinor: 1_000_000, extrasMinor: 15000, commissionMinor: 100000, totalMinor: 1_115_000 });
 });
+
+test('ברירת מחדל: 5% מערך הסחורה כשלא הוגדרה שיטת עמלה', async () => {
+  const { effectivePlan, DEFAULT_COMMISSION_PLAN } = await import('../js/core/commission.js');
+  const { projectCommission: pc } = await import('../js/core/finance.js');
+  assert.equal(effectivePlan(null), DEFAULT_COMMISSION_PLAN);
+  const r = pc(effectivePlan(undefined), [{ id: 'a', qty: 1000 }], new Map([['a', { unitPrice4: 20000, currency: 'USD' }]]));
+  assert.equal(r.goodsMinor, 200000); // $2,000
+  assert.equal(r.totalMinor, 10000); // $100 = 5%
+  const own = { method: 'percent', bps: 1000, base: 'goods' };
+  assert.equal(effectivePlan(own), own);
+});
+
+test('מקדמה לספק: אחוז מערך ההצעה', async () => {
+  const { depositMinor } = await import('../js/core/deposit.js');
+  assert.equal(depositMinor(200000, 30), 60000);
+  assert.equal(depositMinor(null, 30), null);
+  assert.equal(depositMinor(200000, 0), null);
+});

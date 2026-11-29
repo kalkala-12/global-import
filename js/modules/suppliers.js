@@ -1,4 +1,4 @@
-/** ספקים ויצרנים בסין: מאגר, אנשי קשר, דירוג פנימי, פרויקטים משויכים. */
+/** ספקים ויצרנים בסין: מאגר, אנשי קשר, דירוג פנימי, תיקים משויכים. */
 import { h, icon } from '../ui/dom.js';
 import { statusBadge, toast } from '../ui/components.js';
 import { makeEntity, section, side, modalForm, miniList, REF_LABEL } from '../ui/entity.js';
@@ -119,7 +119,7 @@ export const suppliers = makeEntity({
     return [
       side(section('אנשי קשר', contactList, { actions: r.archivedAt ? [] : [addContact] })),
       side(section(`דירוג פנימי${avg ? ` · ★ ${avg}` : ''}`, h('div', {}, ratingGrid, h('p', { class: 'muted small' }, 'הדירוג גלוי לך בלבד.')))),
-      section(`פרויקטים (${links.length})`, projectsOfSupplier(links, pById)),
+      section(`תיקים (${links.length})`, projectsOfSupplier(links, pById)),
       await commsTimeline(store, (x) => x.supplierId === r.id, `#/comms/new?partyType=supplier&supplierId=${r.id}`),
       await partyFilesSection(store, { field: 'supplierId', id: r.id, title: 'תמונות וקבצים מהספק' }),
       // שיחות שנשמרו בגרסאות ישנות (לפני שהפסקנו לשמור שיחות) — מוצג רק אם יש
@@ -135,6 +135,6 @@ function projectsOfSupplier(links, pById) {
     label: (p) => REF_LABEL.projects(p),
     sub: (p) => (p._role ? ` · ${p._role}` : ''),
     badge: (p) => statusBadge('projects', p.status),
-    empty: 'הספק עדיין לא משויך לפרויקט. שיוך נעשה מתוך כרטיס הפרויקט.',
+    empty: 'הספק עדיין לא משויך לתיק. שיוך נעשה מתוך כרטיס התיק.',
   });
 }

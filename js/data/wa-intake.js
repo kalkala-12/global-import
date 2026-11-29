@@ -1,5 +1,5 @@
 /**
- * שמירת מה שנקלט משיחת WhatsApp: לקוח (חדש או עדכון), פרויקט, בקשות לקוח, משימות ותמונות כמסמכים.
+ * שמירת מה שנקלט משיחת WhatsApp: לקוח (חדש או עדכון), תיק, בקשות לקוח, משימות ותמונות כמסמכים.
  * השיחה עצמה לא נשמרת. נבדק ב-tests/wa-intake.test.js.
  */
 import { createDocumentWithVersion, existingDocTitles } from './documents-service.js';
@@ -14,9 +14,9 @@ const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefin
  * @param data.customerId  לקוח קיים לעדכון (או null ליצירה)
  * @param data.customer    השדות מהטופס. בעדכון — רק שדות ריקים אצל הלקוח מתמלאים, שום ערך קיים לא נדרס.
  * @param data.project     { name, productType, plannedQty, dueAt, description } או null
- * @param data.requests    [{ title, description }] — נשמרות רק עם פרויקט
+ * @param data.requests    [{ title, description }] — נשמרות רק עם תיק
  * @param data.tasks       [{ title, dueAt }]
- * @param data.files       [{ name, size, load() → Blob }] — נשמרות כמסמכים בפרויקט
+ * @param data.files       [{ name, size, load() → Blob }] — נשמרות כמסמכים בתיק
  */
 export async function saveIntake(store, { customerId = null, customer = {}, project = null, requests = [], tasks = [], files = [], summary = '', onProgress = () => {} }) {
   const report = { customer: null, created: false, filled: [], project: null, requests: 0, tasks: 0, docs: 0, skippedFiles: [], alreadyThere: 0 };
@@ -35,7 +35,7 @@ export async function saveIntake(store, { customerId = null, customer = {}, proj
   const cid = report.customer.id;
 
   if (project) {
-    if (!project.name) throw new Error('חסר שם לפרויקט');
+    if (!project.name) throw new Error('חסר שם לתיק');
     report.project = await store.create('projects', {
       status: 'new', urgency: 'normal', openedAt: localToday(), budgetCurrency: 'USD',
       name: project.name, customerId: cid, productType: project.productType || '', plannedQty: project.plannedQty || null,
@@ -60,7 +60,7 @@ export async function saveIntake(store, { customerId = null, customer = {}, proj
   if (files.length && !pid) report.skippedFiles = files.map((f) => f.name);
   else {
     let n = 0;
-    // קובץ שכבר נקלט לפרויקט הזה (למשל אותה שיחה פעם שנייה) לא נשמר שוב
+    // קובץ שכבר נקלט לתיק הזה (למשל אותה שיחה פעם שנייה) לא נשמר שוב
     const have = await existingDocTitles(store, pid);
     for (const f of files) {
       n++;
@@ -81,8 +81,8 @@ export async function saveIntake(store, { customerId = null, customer = {}, proj
 const SUPPLIER_FIELDS = ['nameEn', 'nameZh', 'phone', 'whatsapp', 'wechat', 'email', 'city', 'address', 'website', 'alibabaUrl'];
 
 /**
- * שיחה עם ספק: ספק (חדש או השלמת שדות ריקים), שיוך לפרויקט, סיכום התנאים ביומן התקשורת,
- * משימות, וקבצים כמסמכים בפרויקט. השיחה עצמה לא נשמרת.
+ * שיחה עם ספק: ספק (חדש או השלמת שדות ריקים), שיוך לתיק, סיכום התנאים ביומן התקשורת,
+ * משימות, וקבצים כמסמכים בתיק. השיחה עצמה לא נשמרת.
  */
 export async function saveSupplierIntake(store, { supplierId = null, supplier = {}, contactName = '', projectId = null, summaryText = '', tasks = [], files = [], onProgress = () => {} }) {
   const report = { supplier: null, created: false, filled: [], linked: false, comm: null, tasks: 0, docs: 0, skippedFiles: [], alreadyThere: 0 };
@@ -120,7 +120,7 @@ export async function saveSupplierIntake(store, { supplierId = null, supplier = 
   if (files.length && !project) report.skippedFiles = files.map((f) => f.name);
   else {
     let n = 0;
-    // קובץ שכבר נקלט לפרויקט הזה (למשל אותה שיחה פעם שנייה) לא נשמר שוב
+    // קובץ שכבר נקלט לתיק הזה (למשל אותה שיחה פעם שנייה) לא נשמר שוב
     const have = await existingDocTitles(store, project.id);
     for (const f of files) {
       n++;

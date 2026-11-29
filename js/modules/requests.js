@@ -42,7 +42,7 @@ export const requests = makeEntity({
   extraRefs: ['customers'],
   fields: [
     { name: 'title', label: 'כותרת', required: true, full: true },
-    { name: 'projectId', label: 'פרויקט', type: 'ref', ref: 'projects', required: true },
+    { name: 'projectId', label: 'תיק', type: 'ref', ref: 'projects', required: true },
     { name: 'productId', label: 'מוצר', type: 'ref', ref: 'products' },
     { name: 'supplierId', label: 'ספק', type: 'ref', ref: 'suppliers' },
     { name: 'status', label: 'סטטוס', type: 'status', statusCollection: 'customer_requests' },
@@ -61,7 +61,7 @@ export const requests = makeEntity({
   beforeSave: async (data, ctx, existing) => {
     if (data.productId) {
       const p = await ctx.store.get('products', data.productId);
-      if (p && p.projectId !== data.projectId) throw new Error('המוצר שנבחר אינו שייך לפרויקט הזה');
+      if (p && p.projectId !== data.projectId) throw new Error('המוצר שנבחר אינו שייך לתיק הזה');
     }
     if (data.status !== existing?.status) data.closedAt = REQUEST_FINAL.includes(data.status) ? new Date().toISOString() : null;
     return data;

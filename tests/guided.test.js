@@ -120,3 +120,21 @@ test('תמונות שהלקוח שלח נשמרות כמסמך "תמונות מ�
   assert.ok(steps.length >= 2);
   assert.equal(p1.files, undefined, 'הקבצים לא נשמרים בתוך רשומת המוצר');
 });
+
+test('תיק אוטומטי: מוצר מכרטיס לקוח נכנס לתיק הפתוח, ופנייה חדשה מקבלת שם נפרד', async () => {
+  const { ensureOpenFolder, newFolder } = await import('../js/data/customer-folder.js');
+  const store = fresh();
+  const c = await store.create('customers', { name: 'דני', status: 'lead', type: 'business' });
+  const f1 = await ensureOpenFolder(store, c);
+  assert.equal(f1.name, 'דני');
+  assert.equal(f1.customerId, c.id);
+  assert.equal((await ensureOpenFolder(store, c)).id, f1.id); // לא נפתח תיק נוסף
+  const f2 = await newFolder(store, c);
+  assert.equal(f2.name, 'דני · פנייה 2');
+  await store.update('projects', f1.id, { status: 'done' });
+  await store.update('projects', f2.id, { status: 'done' });
+  const f3 = await ensureOpenFolder(store, c);
+  assert.notEqual(f3.id, f1.id); assert.notEqual(f3.id, f2.id);
+  const r = await saveCustomerFlow(store, { customerId: c.id, project: { name: 'דני' }, products: [{ nameHe: 'כוס', qty: 5 }] });
+  assert.equal(r.project.name, 'דני · פנייה 4');
+});

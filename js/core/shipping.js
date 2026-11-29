@@ -35,7 +35,7 @@ export function shipmentTotals(shipment) {
   };
 }
 
-/** סיכום לפרויקט (כל המשלוחים שלא בוטלו) */
+/** סיכום לתיק (כל המשלוחים שלא בוטלו) */
 export function projectShippingTotals(shipments) {
   const live = shipments.filter((s) => s.status !== 'cancelled' && !s.archivedAt);
   const t = live.map(shipmentTotals);

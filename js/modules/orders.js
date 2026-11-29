@@ -1,5 +1,5 @@
 /**
- * הזמנות מספקים. הזמנה נוצרת מתוך פרויקט, עם הפריטים מהצעות הספק שנבחרו.
+ * הזמנות מספקים. הזמנה נוצרת מתוך תיק, עם הפריטים מהצעות הספק שנבחרו.
  * שים לב: בעסקת תיווך הלקוח משלם ליצרן — ערך ההזמנה אינו הכנסה ואינו הוצאה שלי.
  */
 import { h, icon, fmtDate, todayIso } from '../ui/dom.js';
@@ -7,11 +7,12 @@ import { toast } from '../ui/components.js';
 import { makeEntity, section, refLink, REF_LABEL, modalForm } from '../ui/entity.js';
 import { editLines } from '../ui/lines.js';
 import { CURRENCIES, formatMinor, formatPrice4, goodsValueMinor, sumMinor } from '../core/money.js';
+import { depositMinor } from '../core/deposit.js';
 
 const CUR = Object.values(CURRENCIES).map((c) => ({ key: c.code, label: c.code }));
 export const orderTotal = (o) => sumMinor((o.items || []).map((l) => (l.qty && l.unitPrice4 !== null && l.unitPrice4 !== undefined ? goodsValueMinor(l.qty, l.unitPrice4, o.currency) : 0)));
 
-/** פתיחת הזמנה מפרויקט: בחירת ספק, פריטים מהצעותיו הנבחרות */
+/** פתיחת הזמנה מתיק: בחירת ספק, פריטים מהצעותיו הנבחרות */
 export async function createOrderFromProject(store, project) {
   const [links, suppliers, products, quotes] = await Promise.all([
     store.list('project_suppliers'), store.list('suppliers'), store.list('products'), store.list('supplier_quotes'),
@@ -21,7 +22,7 @@ export async function createOrderFromProject(store, project) {
   const supIds = [...new Set([...links.filter((l) => l.projectId === project.id && !l.archivedAt).map((l) => l.supplierId), ...selected.map((q) => q.supplierId)])];
   const opts = supIds.map((id) => suppliers.find((s) => s.id === id)).filter(Boolean)
     .map((s) => ({ key: s.id, label: `${REF_LABEL.suppliers(s)} (${selected.filter((q) => q.supplierId === s.id).length} הצעות נבחרות)` }));
-  if (!opts.length) { toast('אין ספקים משויכים לפרויקט', 'danger'); return; }
+  if (!opts.length) { toast('אין ספקים משויכים לתיק', 'danger'); return; }
   modalForm({
     title: 'הזמנה חדשה מספק',
     fields: [{ name: 'supplierId', label: 'ספק', type: 'select', options: opts, required: true }],
@@ -31,7 +32,7 @@ export async function createOrderFromProject(store, project) {
       const currency = qs[0]?.currency || 'USD';
       if (qs.some((q) => q.currency !== currency)) throw new Error('להצעות הנבחרות של הספק יש מטבעות שונים');
       const items = qs.map((q) => ({ productId: q.productId, description: myProducts.find((p) => p.id === q.productId)?.nameHe || '', qty: q.qty ?? myProducts.find((p) => p.id === q.productId)?.qty ?? null, unitPrice4: q.unitPrice4, supplierQuoteId: q.id }));
-      const o = await store.create('orders', { projectId: project.id, supplierId: d.supplierId, status: 'draft', orderDate: todayIso(), currency, items, paymentTerms: qs[0]?.paymentTerms || '' });
+      const o = await store.create('orders', { projectId: project.id, supplierId: d.supplierId, status: 'draft', orderDate: todayIso(), currency, items, paymentTerms: qs[0]?.paymentTerms || '', depositPercent: qs.find((q) => q.depositPercent)?.depositPercent ?? null });
       toast(`ההזמנה ${o.number} נוצרה כטיוטה`);
       location.hash = `#/orders/${o.id}`;
     },
@@ -62,13 +63,15 @@ export const orders = makeEntity({
     { label: 'מוכן עד', value: (r) => fmtDate(r.expectedReadyAt), mobile: false },
   ],
   fields: [
-    { name: 'projectId', label: 'פרויקט', type: 'ref', ref: 'projects', required: true },
+    { name: 'projectId', label: 'תיק', type: 'ref', ref: 'projects', required: true },
     { name: 'supplierId', label: 'ספק', type: 'ref', ref: 'suppliers', required: true },
     { name: 'status', label: 'סטטוס', type: 'status', statusCollection: 'orders' },
     { name: 'currency', label: 'מטבע', type: 'select', options: CUR },
     { name: 'orderDate', label: 'תאריך הזמנה', type: 'date' },
     { name: 'expectedReadyAt', label: 'מוכן לשילוח עד', type: 'date' },
     { name: 'supplierRef', label: 'מספר הזמנה אצל הספק (PI)', dir: 'ltr' },
+    { name: 'depositPercent', label: 'מקדמה לספק (%)', type: 'number', dir: 'ltr' },
+    { name: 'depositPaidAt', label: 'המקדמה שולמה בתאריך', type: 'date', showIf: (v) => Number(v.depositPercent) > 0 },
     { name: 'paymentTerms', label: 'תנאי תשלום' },
     { name: 'notes', label: 'הערות', type: 'textarea', full: true },
   ],
@@ -89,6 +92,8 @@ export const orders = makeEntity({
         h('td', { class: 'num' }, l.qty ? l.qty.toLocaleString('he-IL') : '—'),
         h('td', { class: 'num' }, l.unitPrice4 !== null && l.unitPrice4 !== undefined ? formatPrice4(l.unitPrice4, r.currency) : '—'),
         h('td', { class: 'num' }, l.qty && l.unitPrice4 !== null && l.unitPrice4 !== undefined ? formatMinor(goodsValueMinor(l.qty, l.unitPrice4, r.currency), r.currency) : '—')))),
-      h('tfoot', {}, h('tr', { class: 'total' }, h('td', { colspan: 3 }, 'ערך ההזמנה'), h('td', { class: 'num' }, formatMinor(orderTotal(r), r.currency)))))),
+      h('tfoot', {}, h('tr', { class: 'total' }, h('td', { colspan: 3 }, 'ערך ההזמנה'), h('td', { class: 'num' }, formatMinor(orderTotal(r), r.currency))),
+        Number(r.depositPercent) > 0 ? h('tr', {}, h('td', { colspan: 3 }, `מקדמה לספק (${r.depositPercent}%)${r.depositPaidAt ? ' · שולמה' : ' · טרם שולמה'}`), h('td', { class: 'num' }, formatMinor(depositMinor(orderTotal(r), r.depositPercent), r.currency))) : null,
+        Number(r.depositPercent) > 0 ? h('tr', {}, h('td', { colspan: 3 }, 'יתרה לתשלום לספק'), h('td', { class: 'num' }, formatMinor(orderTotal(r) - depositMinor(orderTotal(r), r.depositPercent), r.currency))) : null))),
     h('p', { class: 'muted small' }, 'ערך ההזמנה משולם ע"י הלקוח ליצרן ואינו נרשם כהכנסה או כהוצאה שלך.')))],
 });
