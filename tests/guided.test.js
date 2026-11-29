@@ -176,3 +176,20 @@ test('תיק שנרשם בלי מוצר: מזוהה והופך למוצר עם �
   assert.equal(p.nameHe, 'מגנטים למקרר'); assert.equal(p.qty, 500); assert.equal(p.projectId, f.id); assert.equal(p.description, 'עגולים');
   assert.ok(d); assert.equal((await store.get('documents', d.id)).productId, p.id);
 });
+
+test('שיוך מוצר לספק: בלי מחיר, בלי כפילות, והספק נכנס גם לתיק', async () => {
+  const store = fresh();
+  const { productSuppliers, linkSupplier, unlinkSupplier } = await import('../js/data/product-suppliers.js');
+  const c = await store.create('customers', { name: 'א', status: 'active', type: 'business' });
+  const f = await store.create('projects', { name: 'א', customerId: c.id, status: 'requirements', urgency: 'normal' });
+  const p = await store.create('products', { nameHe: 'מגנט', projectId: f.id, unit: 'pcs' });
+  const s = await store.create('suppliers', { nameEn: 'Ningbo Magnets', status: 'prospect', kind: 'manufacturer', currency: 'USD' });
+  await linkSupplier(store, p.id, s.id);
+  await linkSupplier(store, p.id, s.id);
+  const links = await productSuppliers(store, p.id);
+  assert.equal(links.length, 1);
+  assert.equal((await store.listWhere('project_suppliers', 'projectId', f.id)).length, 1);
+  await unlinkSupplier(store, links[0].id);
+  assert.equal((await productSuppliers(store, p.id)).length, 0);
+  await assert.rejects(() => linkSupplier(store, p.id, ''));
+});

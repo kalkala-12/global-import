@@ -119,6 +119,7 @@ export const suppliers = makeEntity({
     return [
       side(section('אנשי קשר', contactList, { actions: r.archivedAt ? [] : [addContact] })),
       side(section(`דירוג פנימי${avg ? ` · ★ ${avg}` : ''}`, h('div', {}, ratingGrid, h('p', { class: 'muted small' }, 'הדירוג גלוי לך בלבד.')))),
+      await supplierProductsSection(store, r),
       section(`תיקים (${links.length})`, projectsOfSupplier(links, pById)),
       await commsTimeline(store, (x) => x.supplierId === r.id, `#/comms/new?partyType=supplier&supplierId=${r.id}`),
       await partyFilesSection(store, { field: 'supplierId', id: r.id, title: 'תמונות וקבצים מהספק' }),
@@ -137,4 +138,20 @@ function projectsOfSupplier(links, pById) {
     badge: (p) => statusBadge('projects', p.status),
     empty: 'הספק עדיין לא משויך לתיק. שיוך נעשה מתוך כרטיס התיק.',
   });
+}
+
+/** מוצרים של לקוחות ששויכו לספק הזה (או שיש לו עליהם הצעת מחיר) */
+async function supplierProductsSection(store, supplier) {
+  const [links, quotes, products, projects, customers] = await Promise.all([
+    store.listWhere('supplier_products', 'supplierId', supplier.id), store.listWhere('supplier_quotes', 'supplierId', supplier.id),
+    store.list('products'), store.list('projects', { includeArchived: true }), store.list('customers', { includeArchived: true })]);
+  const ids = new Set([...links.filter((l) => !l.archivedAt).map((l) => l.productId), ...quotes.map((q) => q.productId)]);
+  const pById = new Map(projects.map((p) => [p.id, p]));
+  const cById = new Map(customers.map((c) => [c.id, c]));
+  const mine = products.filter((x) => ids.has(x.id));
+  return section(`מוצרים ששויכו (${mine.length})`, miniList(mine, {
+    route: 'products', label: (x) => x.nameHe || x.nameEn || 'מוצר',
+    sub: (x) => { const c = cById.get(pById.get(x.projectId)?.customerId); return c ? ` · ${c.name}` : ''; },
+    empty: 'עוד לא שויכו מוצרים. משייכים מכרטיס המוצר, "שיוך ספק".',
+  }));
 }
