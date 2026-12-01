@@ -1,2 +1,2 @@
 /** גרסת המערכת שמוצגת בהגדרות. לעדכן בכל שחרור (וגם ב-package.json). */
-export const APP_VERSION = '1.5.4';
+export const APP_VERSION = '1.5.5';
