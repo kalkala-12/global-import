@@ -101,14 +101,23 @@ export async function renderSettings({ store, view, storageLabel, session }) {
   const lists = await Promise.all(DEMO_COLLECTIONS.map((c) => store.list(c)));
   DEMO_COLLECTIONS.forEach((c, i) => demoActive.push(...lists[i].filter((r) => r.isDemo).map((r) => ({ c, r }))));
 
-  const exportBtn = h('button', { class: 'btn btn-primary', type: 'button', onclick: async () => {
-    const backup = await store.exportAll();
-    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
-    const a = h('a', { href: URL.createObjectURL(blob), download: `import-system-backup-${backup.exportedAt.slice(0, 10)}.json` });
-    document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-    toast('קובץ הגיבוי ירד');
-  } }, 'ייצוא גיבוי (JSON)');
+  const runExport = async (btn, files) => {
+    const label = btn.textContent;
+    btn.disabled = true; btn.textContent = files ? 'מכין גיבוי מלא… (עם תמונות, זה לוקח זמן)' : 'מכין קובץ…';
+    try {
+      const backup = await store.exportAll({ files });
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+      const name = `import-system-${files ? 'backup' : 'data'}-${backup.exportedAt.slice(0, 10)}.json`;
+      const a = h('a', { href: URL.createObjectURL(blob), download: name });
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      toast('הקובץ ירד: ' + name);
+    } catch (e) {
+      toast('הייצוא נכשל: ' + (e?.message || e), 'danger');
+    } finally { btn.disabled = false; btn.textContent = label; }
+  };
+  const exportBtn = h('button', { class: 'btn btn-primary', type: 'button', onclick: (e) => runExport(e.currentTarget, true) }, 'ייצוא גיבוי (JSON)');
+  const exportDataBtn = h('button', { class: 'btn btn-primary', type: 'button', onclick: (e) => runExport(e.currentTarget, false) }, 'ייצוא נתונים בלבד (בלי תמונות)');
 
   const fileInput = h('input', { type: 'file', accept: 'application/json,.json', class: 'visually-hidden', id: 'restore-file' });
   fileInput.addEventListener('change', async () => {
@@ -194,7 +203,7 @@ export async function renderSettings({ store, view, storageLabel, session }) {
       session
         ? h('div', { class: 'quick-actions' }, h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => session.signOut() }, 'התנתקות'))
         : h('p', { class: 'muted' }, 'עד לחיבור Firebase, הנתונים נשמרים במכשיר ובדפדפן הזה בלבד ואינם מסונכרנים בין מחשב לטלפון. מומלץ לייצא גיבוי באופן קבוע. הוראות חיבור: docs/FIREBASE.md.'),
-      h('div', { class: 'quick-actions' }, exportBtn,
+      h('div', { class: 'quick-actions' }, exportDataBtn, exportBtn,
         h('label', { class: 'btn btn-ghost', for: 'restore-file' }, 'שחזור מגיבוי'), fileInput),
       h('p', { class: 'muted small' }, 'שחזור אפשרי רק למערכת ריקה, כדי שלא לדרוס נתונים קיימים.')),
     h('section', { class: 'card' },

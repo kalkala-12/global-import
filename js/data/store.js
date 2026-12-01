@@ -185,14 +185,16 @@ export function createStore(adapter, { now = () => new Date().toISOString(), use
     async getFile(fileId) { return adapter.getFile ? adapter.getFile(fileId) : null; },
 
     /** גיבוי מלא כ-JSON */
-    async exportAll() {
+    async exportAll({ files = true } = {}) {
       const data = {};
       for (const c of COLLECTIONS) data[c] = await adapter.getAll(c);
-      data.__counters = adapter.exportCounters ? await adapter.exportCounters() : [];
+      try { data.__counters = adapter.exportCounters ? await adapter.exportCounters() : []; } catch { data.__counters = []; }
       // קבצים מצורפים — כ-base64 (כדי שהגיבוי יהיה שלם)
       data.__files = [];
-      if (adapter.listFileIds) {
-        for (const id of await adapter.listFileIds()) {
+      let fileIds = [];
+      if (files && adapter.listFileIds) { try { fileIds = await adapter.listFileIds(); } catch { fileIds = []; } }
+      {
+        for (const id of fileIds) {
           const blob = await adapter.getFile(id);
           if (!blob) continue;
           const buf = new Uint8Array(await blob.arrayBuffer());
